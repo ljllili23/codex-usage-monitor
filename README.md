@@ -2,17 +2,25 @@
 
 [简体中文](README.zh-CN.md) · [Download the macOS package](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
 
-A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick view. Click any metric or the chevron to open **Overview** (概览), **Usage** (用量), and **Steps** (步骤). The interface is in Simplified Chinese.
+A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick card preview. Click any metric or the chevron to open **Overview**, **Usage**, **Steps**, and **History**. The interface switches automatically between **English** and **Simplified Chinese** based on the macOS system language.
 
-![Synthetic preview of Codex Usage Monitor](docs/preview.png)
+![Preview of Codex Usage Monitor Overview](docs/preview.png)
+
+![Preview of Usage, Steps, and History tabs](docs/preview-tabs.png)
 
 ## What it shows
 
-The monitor reads local Codex rollout records for the selected chat. It displays input and cached token usage, output and reasoning token counts, context-window occupancy, time to first token, recent turns and steps, and recorded account quota windows. Missing fields display `—`. Step entries include event type, duration, and token count when available.
+The monitor reads local Codex rollout records and SQLite session metadata (`~/.codex/state_5.sqlite`) for the selected chat and cross-session history. Missing fields display `—`.
 
-Generation speed is estimated from completed output segments. The chat average is weighted by segment duration. Context occupancy uses the latest recorded input token count and context window, with a cached and uncached split when available.
+- **Session header badges**: active model & reasoning effort, workspace folder & git branch, compaction count, and approval/sandbox policy.
+- **Overview**: generation speed, time to first token (TTFT), weighted average speed, model call count, cache hit rate, subagent summary, context window cache split, and recorded account quota windows.
+- **Usage**: latest/session token breakdown (input, cached, output, reasoning), per-model call and token table, spawned subagents with status & token usage, and top called tools.
+- **Steps**: recent turns with duration & TTFT, recent model calls (`token_usage_record`), and recent steps with target commands/MCP tools and failed markers.
+- **History**: cross-session token and session totals (`Today`, `7 Days`, `30 Days`, `All Time`), plus 30-day top models and top workspaces.
 
-Quota figures are account-level snapshots with their recorded time and reset time. Real billing and per-source context attribution are unavailable in the local records used here.
+Generation speed is estimated from completed output segments, and the chat average is weighted by segment duration. Context occupancy uses the latest recorded input token count and context window, with a cached and uncached split when available.
+
+Quota figures are account-level snapshots with their recorded time and reset time. Exact billing is not inferred when models do not have public per-token pricing in local records.
 
 ## Requirements and installation
 
