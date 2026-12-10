@@ -35,14 +35,14 @@ class WidgetTest(unittest.TestCase):
     def test_docking_hover_and_race_safe_chat_switch(self):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel='chrome', headless=True)
-            page = browser.new_page(viewport={'width': 830, 'height': 440})
+            page = browser.new_page(viewport={'width': 830, 'height': 440}, locale='zh-CN')
             errors = []
             page.on('pageerror', lambda error: errors.append(str(error)))
             page.set_content(FIXTURE)
             before = page.evaluate(CODE)
             self.assertTrue(before['mounted'])
             self.assertEqual(before['thread'], A)
-            self.assertEqual(before['version'], 4)
+            self.assertEqual(before['version'], 7)
             host = page.locator('header > .ms-auto > [data-codex-titlebar-metrics]')
             expect(host).to_be_visible()
             speed_button = host.locator('button[data-metric="speed"]')
@@ -52,7 +52,7 @@ class WidgetTest(unittest.TestCase):
             context = context_button.locator('[data-value="context"]')
             push = f'args => {CONTROL}.update(...args)'
             self.assertEqual(page.evaluate(push, [A, before['revision'], STATS_A]), {
-                'insideTitlebar': True, 'thread': A, 'version': 4,
+                'insideTitlebar': True, 'thread': A, 'version': 7,
                 'metrics': {'speed': '≈54.4 t/s', 'ttft': '4.2 s', 'context': '17%'},
                 'detail': {'context': True, 'tokenUsage': True, 'quotaWindows': 1, 'turns': 4, 'steps': 12},
             })
@@ -85,7 +85,7 @@ class WidgetTest(unittest.TestCase):
             self.assertIsNone(page.evaluate(push, [A, before['revision'], STATS_A]))
             expect(speed).to_have_text('—')
             self.assertEqual(page.evaluate(push, [B, active['revision'], STATS_B]), {
-                'insideTitlebar': True, 'thread': B, 'version': 4,
+                'insideTitlebar': True, 'thread': B, 'version': 7,
                 'metrics': {'speed': '≈93.2 t/s', 'ttft': '1.5 s', 'context': '61%'},
                 'detail': {'context': False, 'tokenUsage': False, 'quotaWindows': 0, 'turns': 0, 'steps': 0},
             })
@@ -110,7 +110,7 @@ class WidgetTest(unittest.TestCase):
     def test_detail_panel_shows_only_selected_chat_data(self):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel='chrome', headless=True)
-            page = browser.new_page(viewport={'width': 830, 'height': 520})
+            page = browser.new_page(viewport={'width': 830, 'height': 520}, locale='zh-CN')
             page.set_content(FIXTURE)
             state = page.evaluate(CODE)
             page.evaluate(f'args => {CONTROL}.update(...args)', [A, state['revision'], STATS_A])
@@ -144,7 +144,7 @@ class WidgetTest(unittest.TestCase):
     def test_each_titlebar_metric_opens_full_details(self):
         with sync_playwright() as playwright:
             browser = playwright.chromium.launch(channel='chrome', headless=True)
-            page = browser.new_page(viewport={'width': 830, 'height': 520})
+            page = browser.new_page(viewport={'width': 830, 'height': 520}, locale='zh-CN')
             page.set_content(FIXTURE)
             state = page.evaluate(CODE)
             page.evaluate(f'args => {CONTROL}.update(...args)', [A, state['revision'], STATS_A])
@@ -165,6 +165,30 @@ class WidgetTest(unittest.TestCase):
                     expect(button).to_be_focused()
             page.keyboard.press('Enter')
             expect(panel.get_by_role('tabpanel', name='概览')).to_be_visible()
+            browser.close()
+
+    def test_english_ui_for_non_chinese_locales(self):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='chrome', headless=True)
+            for locale in ('en-US', 'ja-JP'):
+                with self.subTest(locale=locale):
+                    page = browser.new_page(viewport={'width': 830, 'height': 520}, locale=locale)
+                    page.set_content(FIXTURE)
+                    state = page.evaluate(CODE)
+                    page.evaluate(f'args => {CONTROL}.update(...args)', [A, state['revision'], STATS_A])
+                    page.locator('button[data-metric="context"]').hover()
+                    expect(page.get_by_role('region', name='Context')).to_contain_text('83% context remaining')
+                    page.keyboard.press('Escape')
+                    page.get_by_role('button', name='Session details').click()
+                    panel = page.get_by_role('dialog', name='Current Chat')
+                    expect(panel).to_be_visible()
+                    expect(panel).to_contain_text('Cached input 12,000')
+                    expect(panel).to_contain_text('5h · 12.5% used')
+                    panel.get_by_role('tab', name='Usage').click()
+                    expect(panel.get_by_role('tabpanel', name='Usage')).to_contain_text('Input')
+                    panel.get_by_role('tab', name='Steps').click()
+                    expect(panel.get_by_role('tabpanel', name='Steps')).to_contain_text('Command')
+                    page.close()
             browser.close()
 
 

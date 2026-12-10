@@ -4,9 +4,11 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import plistlib
 import re
 import socket
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.error import URLError
@@ -22,11 +24,41 @@ APP = Path('/Applications/ChatGPT.app')
 STATE_DIR = Path.home() / 'Library' / 'Application Support' / 'Codex Usage Monitor'
 DETAILS_JS = Path(__file__).with_name('details.js').read_text(encoding='utf-8')
 TITLEBAR_JS = Path(__file__).with_name('widget.js').read_text(encoding='utf-8')
-WIDGET = f'(() => {{\n{DETAILS_JS}\nreturn {TITLEBAR_JS}\n}})()'
+
+
+def build_widget(lang=None):
+    prefix = f'globalThis.__CODEX_MONITOR_LANG__ = {json.dumps(lang)};\n' if lang else ''
+    return f'(() => {{\n{prefix}{DETAILS_JS}\nreturn {TITLEBAR_JS}\n}})()'
+
+
+WIDGET = build_widget()
 CONTROLLER = "window[Symbol.for('local.codex.titlebar.metrics.v1')]"
-WIDGET_VERSION = 4
+WIDGET_VERSION = 7
 HTTP = build_opener(ProxyHandler({}))
 POLL_SECONDS = 0.85
+
+
+def is_chinese_locale():
+    for var in ('LC_ALL', 'LC_MESSAGES', 'LANG'):
+        val = os.environ.get(var, '').strip()
+        if val and val.upper() not in ('C', 'POSIX'):
+            return val.lower().startswith('zh')
+    if sys.platform == 'darwin':
+        prefs_path = Path.home() / 'Library' / 'Preferences' / '.GlobalPreferences.plist'
+        try:
+            prefs = plistlib.loads(prefs_path.read_bytes())
+            langs = prefs.get('AppleLanguages')
+            if isinstance(langs, list) and langs:
+                first = str(langs[0]).strip()
+                if first:
+                    return first.lower().startswith('zh')
+        except (OSError, plistlib.InvalidFileException, ValueError):
+            pass
+    return False
+
+
+def tr(zh, en):
+    return zh if is_chinese_locale() else en
 
 
 class DebugConnection:
@@ -48,9 +80,9 @@ class DebugConnection:
                 continue
             result = reply.get('result', {})
             if 'error' in reply or 'exceptionDetails' in result:
-                raise RuntimeError('标题栏组件执行失败')
+                raise RuntimeError(tr('标题栏组件执行失败', 'Titlebar widget execution failed'))
             return result.get('result', {}).get('value')
-        raise TimeoutError('Codex 渲染器未响应')
+        raise TimeoutError(tr('Codex 渲染器未响应', 'Codex renderer did not respond'))
 
     def close(self, remove_widget=False):
         if remove_widget:
@@ -139,14 +171,16 @@ def running_debug_port(pids):
 
 def launch():
     if not APP.is_dir():
-        raise RuntimeError('找不到 /Applications/ChatGPT.app')
+        raise RuntimeError(tr('找不到 /Applications/ChatGPT.app', '/Applications/ChatGPT.app was not found'))
     pids = chatgpt_pids()
     if pids:
         port = running_debug_port(pids)
         if port is not None:
-            print('已找到当前 ChatGPT 的本地调试端口，正在恢复刷新。', flush=True)
+            print(tr('已找到当前 ChatGPT 的本地调试端口，正在恢复刷新。',
+                     'Found existing local debugging port for ChatGPT; resuming monitor.'), flush=True)
             return port
-        raise RuntimeError('当前 ChatGPT 没有可用的本地调试端口。请完全退出后再打开这个启动器。')
+        raise RuntimeError(tr('当前 ChatGPT 没有可用的本地调试端口。请完全退出后再打开这个启动器。',
+                              'Running ChatGPT has no local debugging port. Quit ChatGPT completely and reopen the launcher.'))
     with socket.socket() as reservation:
         reservation.bind(('127.0.0.1', 0))
         port = reservation.getsockname()[1]
@@ -183,14 +217,21 @@ def watch(port, metrics, verification_file=None, resume_existing=False):
     records = []
     attached_pids = set()
     last_error = None
-    deadline = time.monotonic() + 30
+    start = time.monotonic()
+    deadline = start + 180
+    listener_grace = start + 8
     try:
         while True:
             pids = chatgpt_pids()
             if notified and not attached_pids & pids:
                 break
+            owner_ok = bool(pids) and owns_debug_listener(port, pids)
+            if not notified and not owner_ok:
+                other_port = running_debug_port(pids) if pids else None
+                if (other_port is not None and other_port != port) or time.monotonic() >= listener_grace:
+                    break
             try:
-                targets = set(renderer_urls(port)) if owns_debug_listener(port, pids) else set()
+                targets = set(renderer_urls(port)) if owner_ok else set()
             except (URLError, OSError, ValueError, subprocess.TimeoutExpired):
                 targets = set()
             for url in connections.keys() - targets:
@@ -203,11 +244,13 @@ def watch(port, metrics, verification_file=None, resume_existing=False):
                     state = connection.evaluate(f'{CONTROLLER}?.status()')
                     if (not state and not resume_existing) or (
                             state and state.get('mounted') and state.get('version') != WIDGET_VERSION):
-                        state = connection.evaluate(WIDGET)
+                        lang = 'zh' if is_chinese_locale() else 'en'
+                        state = connection.evaluate(build_widget(lang))
                     if not state or not state.get('mounted'):
                         continue
                     if not notified:
-                        print('标题栏已挂载。退出 ChatGPT 后刷新进程会停止。', flush=True)
+                        print(tr('标题栏已挂载。退出 ChatGPT 后刷新进程会停止。',
+                                 'Titlebar mounted. Monitor stops automatically when ChatGPT quits.'), flush=True)
                         notified = True
                         attached_pids = pids
                     thread = state.get('thread')
@@ -218,14 +261,20 @@ def watch(port, metrics, verification_file=None, resume_existing=False):
                             record_verification(verification_file, records, check)
                     last_error = None
                 except (RuntimeError, OSError, websocket.WebSocketException, ValueError) as error:
-                    message = f'标题栏刷新失败（{type(error).__name__}），稍后重试。'
+                    message = tr(
+                        f'标题栏刷新失败（{type(error).__name__}），稍后重试。',
+                        f'Titlebar refresh failed ({type(error).__name__}); retrying.',
+                    )
                     if last_error != message:
                         print(message, flush=True)
                         last_error = message
                     if url in connections:
                         connections.pop(url).close()
             if not notified and time.monotonic() >= deadline:
-                raise RuntimeError('没有找到可用的本地 Codex 标题栏。请检查当前桌面版本是否支持此调试入口。')
+                raise RuntimeError(tr(
+                    '没有找到可用的本地 Codex 标题栏。请检查当前桌面版本是否支持此调试入口。',
+                    'Could not find an available local Codex titlebar. Check whether this desktop build supports it.',
+                ))
             time.sleep(POLL_SECONDS)
     finally:
         for connection in connections.values():
@@ -247,7 +296,7 @@ def main():
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                print('标题栏监控已在运行。')
+                print(tr('标题栏监控已在运行。', 'Titlebar monitor is already running.'))
                 return
             if args.port is not None:
                 port = args.port
@@ -255,15 +304,17 @@ def main():
                 pids = chatgpt_pids()
                 port = running_debug_port(pids) if pids else None
                 if port is None:
-                    raise RuntimeError('没有找到当前 ChatGPT 的本地调试端口。')
+                    raise RuntimeError(tr('没有找到当前 ChatGPT 的本地调试端口。',
+                                          'No local debugging port was found for running ChatGPT.'))
             else:
                 port = launch()
             if not 1 <= port <= 65535:
-                raise RuntimeError('调试端口必须介于 1 和 65535 之间')
+                raise RuntimeError(tr('调试端口必须介于 1 和 65535 之间',
+                                      'Debugging port must be between 1 and 65535'))
             metrics = SessionMetrics(Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex').expanduser())
             watch(port, metrics, args.verification_file, args.resume_existing)
     except KeyboardInterrupt:
-        print('\n标题栏监控已退出。')
+        print(tr('\n标题栏监控已退出。', '\nTitlebar monitor stopped.'))
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f'{error}\n')
 

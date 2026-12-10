@@ -1,8 +1,10 @@
+import os
+import plistlib
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from monitor import APP as CHATGPT_APP, launch, owns_debug_listener
+from monitor import APP as CHATGPT_APP, is_chinese_locale, launch, owns_debug_listener, tr
 
 
 APP = 'p6752\nf79\nn127.0.0.1:45678\n'
@@ -34,3 +36,20 @@ class ListenerTest(unittest.TestCase):
             self.assertEqual(launch(), 45678)
         run.assert_called_once_with(['/usr/bin/open', '-a', str(CHATGPT_APP), '--args',
                                      '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=45678'], check=True)
+
+    def test_system_locale_switches_between_chinese_and_english(self):
+        clean_env = {k: v for k, v in os.environ.items() if k not in ('LC_ALL', 'LC_MESSAGES', 'LANG')}
+        with patch.dict(os.environ, clean_env, clear=True), \
+                patch('monitor.sys.platform', 'darwin'), \
+                patch('monitor.Path.read_bytes', side_effect=[
+                    plistlib.dumps({'AppleLanguages': ['en-CN', 'zh-Hans-CN']}),
+                    plistlib.dumps({'AppleLanguages': ['en-CN', 'zh-Hans-CN']}),
+                    plistlib.dumps({'AppleLanguages': ['zh-Hans-CN', 'en-US']}),
+                    plistlib.dumps({'AppleLanguages': ['zh-Hans-CN', 'en-US']}),
+                    plistlib.dumps({'AppleLanguages': ['ja-JP']}),
+                ]):
+            self.assertFalse(is_chinese_locale())
+            self.assertEqual(tr('中文', 'English'), 'English')
+            self.assertTrue(is_chinese_locale())
+            self.assertEqual(tr('中文', 'English'), '中文')
+            self.assertFalse(is_chinese_locale())

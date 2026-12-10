@@ -1,11 +1,14 @@
 """Read a small set of metrics from a specific Codex rollout, without modifying it."""
 import copy
+from datetime import datetime
 import json
 import math
 import os
-import re
 from pathlib import Path
-from datetime import datetime
+import re
+from contextlib import closing
+import sqlite3
+import time
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 _HISTORY_LIMIT = 30
@@ -40,12 +43,19 @@ class SessionMetrics:
         self.home = Path(home)
         self._cache = {}
         self._paths = {}
+        self._thread_db_cache = {}
+        self._history_cache = None
 
     @staticmethod
     def _empty():
         return {"speed": None, "ttft_ms": None, "context_percent": None, "speed_history": [],
                 "detail": {"avg_speed": None, "speed_samples": 0, "context": None,
                            "latest": None, "totals": None, "rate_limits": None,
+                           "meta": {"model": None, "effort": None, "cwd": None,
+                                    "sandbox": None, "approval": None, "git_branch": None, "compactions": 0},
+                           "request_count": 0, "requests": [], "models": {}, "tools": {},
+                           "subagents": {"count": 0, "tokens_used": 0, "items": []},
+                           "history": None,
                            "steps": [], "step_count": 0, "turn_count": 0, "turns": []}}
 
     def _candidates(self, thread_id):
@@ -85,7 +95,9 @@ class SessionMetrics:
                 safe = False
             state = self._scan(known, thread_id) if safe else None
             if state and state["verified"] and not state["rejected"]:
-                return copy.deepcopy(state["metrics"])
+                result = copy.deepcopy(state["metrics"])
+                self._enrich_from_sqlite(thread_id, result)
+                return result
             self._paths.pop(thread_id, None)
         for path in self._candidates(thread_id):
             state = self._scan(path, thread_id)
@@ -93,8 +105,107 @@ class SessionMetrics:
                 self._paths[thread_id] = path
                 while len(self._paths) > 64:
                     self._paths.pop(next(iter(self._paths)))
-                return copy.deepcopy(state["metrics"])
+                result = copy.deepcopy(state["metrics"])
+                self._enrich_from_sqlite(thread_id, result)
+                return result
         return self._empty()
+
+    def _enrich_from_sqlite(self, thread_id, metrics):
+        db_path = self.home / "state_5.sqlite"
+        if not db_path.is_file():
+            return
+        now = time.monotonic()
+        detail = metrics["detail"]
+        meta = detail["meta"]
+        thread_entry = self._thread_db_cache.get(thread_id)
+        if thread_entry is None or now - thread_entry["at"] >= 5.0:
+            git_branch = None
+            subagents = {"count": 0, "tokens_used": 0, "items": []}
+            try:
+                with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=0.3)) as conn:
+                    row = conn.execute("SELECT git_branch, model, reasoning_effort, cwd FROM threads WHERE id = ?",
+                                       (thread_id,)).fetchone()
+                    if row:
+                        git_branch = row[0] or None
+                        if not meta["model"] and row[1]:
+                            meta["model"] = row[1]
+                        if not meta["effort"] and row[2]:
+                            meta["effort"] = row[2]
+                        if not meta["cwd"] and row[3]:
+                            meta["cwd"] = row[3]
+                    edges = conn.execute(
+                        "SELECT e.child_thread_id, e.status, t.title, t.model, t.tokens_used "
+                        "FROM thread_spawn_edges e LEFT JOIN threads t ON t.id = e.child_thread_id "
+                        "WHERE e.parent_thread_id = ? ORDER BY COALESCE(t.updated_at, 0) DESC",
+                        (thread_id,),
+                    ).fetchall()
+                    if edges:
+                        total_tokens = sum(r[4] for r in edges if isinstance(r[4], int) and r[4] > 0)
+                        items = [{
+                            "id": r[0],
+                            "status": r[1] or "",
+                            "title": (r[2] or "")[:80],
+                            "model": r[3] or "",
+                            "tokens": r[4] if isinstance(r[4], int) and r[4] >= 0 else None,
+                        } for r in edges[:8]]
+                        subagents = {"count": len(edges), "tokens_used": total_tokens, "items": items}
+            except sqlite3.Error:
+                pass
+            thread_entry = {"at": now, "git_branch": git_branch, "subagents": subagents}
+            if len(self._thread_db_cache) > 64:
+                self._thread_db_cache.pop(next(iter(self._thread_db_cache)))
+            self._thread_db_cache[thread_id] = thread_entry
+        if thread_entry["git_branch"]:
+            meta["git_branch"] = thread_entry["git_branch"]
+        detail["subagents"] = copy.deepcopy(thread_entry["subagents"])
+
+        if self._history_cache is None or now - self._history_cache["at"] >= 15.0:
+            history = None
+            try:
+                with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=0.3)) as conn:
+                    now_epoch = time.time()
+                    local_now = datetime.fromtimestamp(now_epoch)
+                    today_start = int(local_now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
+                    d7_start = int(now_epoch - 7 * 86400)
+                    d30_start = int(now_epoch - 30 * 86400)
+                    row = conn.execute(
+                        "SELECT "
+                        "COUNT(*), COALESCE(SUM(tokens_used), 0), "
+                        "SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END), COALESCE(SUM(CASE WHEN updated_at >= ? THEN tokens_used ELSE 0 END), 0), "
+                        "SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END), COALESCE(SUM(CASE WHEN updated_at >= ? THEN tokens_used ELSE 0 END), 0), "
+                        "SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END), COALESCE(SUM(CASE WHEN updated_at >= ? THEN tokens_used ELSE 0 END), 0) "
+                        "FROM threads",
+                        (today_start, today_start, d7_start, d7_start, d30_start, d30_start),
+                    ).fetchone()
+                    top_models = [
+                        {"name": r[0] or "unknown", "sessions": r[1], "tokens": r[2]}
+                        for r in conn.execute(
+                            "SELECT COALESCE(NULLIF(model, ''), 'unknown') AS m, COUNT(*), COALESCE(SUM(tokens_used), 0) "
+                            "FROM threads WHERE updated_at >= ? GROUP BY m ORDER BY 3 DESC LIMIT 6",
+                            (d30_start,),
+                        ).fetchall()
+                    ]
+                    top_projects = [
+                        {"path": r[0] or "", "name": Path(r[0]).name or r[0] if r[0] else "—", "sessions": r[1], "tokens": r[2]}
+                        for r in conn.execute(
+                            "SELECT COALESCE(cwd, '') AS c, COUNT(*), COALESCE(SUM(tokens_used), 0) "
+                            "FROM threads WHERE updated_at >= ? AND COALESCE(cwd, '') != '' GROUP BY c ORDER BY 3 DESC LIMIT 6",
+                            (d30_start,),
+                        ).fetchall()
+                    ]
+                    if row:
+                        history = {
+                            "all": {"sessions": row[0] or 0, "tokens": row[1] or 0},
+                            "today": {"sessions": row[2] or 0, "tokens": row[3] or 0},
+                            "d7": {"sessions": row[4] or 0, "tokens": row[5] or 0},
+                            "d30": {"sessions": row[6] or 0, "tokens": row[7] or 0},
+                            "top_models": top_models,
+                            "top_projects": top_projects,
+                        }
+            except sqlite3.Error:
+                history = None
+            self._history_cache = {"at": now, "data": history}
+        detail["history"] = copy.deepcopy(self._history_cache["data"])
 
     def _scan(self, path, thread_id):
         try:
@@ -146,20 +257,75 @@ class SessionMetrics:
         payload = record.get("payload")
         if not isinstance(payload, dict):
             return
-        if kind == "session_meta" and not state["verified"]:
-            if payload.get("id", payload.get("session_id")) != thread_id:
-                state["rejected"] = True
-            else:
+        if kind == "session_meta":
+            if not state["verified"]:
+                if payload.get("id", payload.get("session_id")) != thread_id:
+                    state["rejected"] = True
+                    return
                 state["verified"] = True
+            if isinstance(payload.get("cwd"), str) and payload["cwd"]:
+                state["metrics"]["detail"]["meta"]["cwd"] = payload["cwd"]
+            git = payload.get("git")
+            if isinstance(git, dict) and isinstance(git.get("branch"), str) and git["branch"]:
+                state["metrics"]["detail"]["meta"]["git_branch"] = git["branch"]
             return
         if not state["verified"]:
             return
         metrics = state["metrics"]
+        detail = metrics["detail"]
+        meta = detail["meta"]
+        timestamp = _timestamp(record.get("timestamp"))
+        if kind == "turn_context":
+            if isinstance(payload.get("model"), str) and payload["model"]:
+                meta["model"] = payload["model"]
+            if isinstance(payload.get("effort"), str) and payload["effort"]:
+                meta["effort"] = payload["effort"]
+            if isinstance(payload.get("cwd"), str) and payload["cwd"]:
+                meta["cwd"] = payload["cwd"]
+            if isinstance(payload.get("approval_policy"), str) and payload["approval_policy"]:
+                meta["approval"] = payload["approval_policy"]
+            sandbox = payload.get("sandbox_policy")
+            if isinstance(sandbox, dict) and isinstance(sandbox.get("type"), str):
+                meta["sandbox"] = sandbox["type"]
+            return
+        if kind == "compacted":
+            meta["compactions"] += 1
+            return
+        if kind == "token_usage_record":
+            usage = _usage(payload.get("usage"))
+            model_name = payload.get("model") if isinstance(payload.get("model"), str) and payload["model"] else (meta["model"] or "unknown")
+            if not meta["model"] and model_name != "unknown":
+                meta["model"] = model_name
+            if usage:
+                detail["request_count"] += 1
+                detail["requests"].insert(0, {
+                    "ts": timestamp,
+                    "model": model_name,
+                    "input": usage.get("input"),
+                    "cached": usage.get("cached"),
+                    "output": usage.get("output"),
+                    "reasoning": usage.get("reasoning"),
+                })
+                del detail["requests"][20:]
+                bucket = detail["models"].setdefault(model_name, {"requests": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0})
+                bucket["requests"] += 1
+                for k in ("input", "cached", "output", "reasoning"):
+                    if _number(usage.get(k)):
+                        bucket[k] += usage[k]
+            return
+        if kind == "response_item":
+            if payload.get("type") in ("custom_tool_call", "function_call"):
+                name = payload.get("name")
+                if isinstance(name, str) and name:
+                    ns = payload.get("namespace")
+                    full = f"{ns}:{name}" if isinstance(ns, str) and ns else name
+                    tools = detail["tools"]
+                    if full in tools or len(tools) < 64:
+                        tools[full] = tools.get(full, 0) + 1
+            return
         if kind != "event_msg":
             return
         event = payload.get("type")
-        detail = metrics["detail"]
-        timestamp = _timestamp(record.get("timestamp"))
         if event == "task_started":
             state["turn_start"] = timestamp
         elif event == "token_count":
@@ -216,8 +382,32 @@ class SessionMetrics:
             end = payload.get("completed_at_ms", item.get("completed_at_ms"))
             duration = end - start if _number(start) and _number(end) and end >= start else None
             detail["step_count"] += 1
-            detail["steps"].insert(0, {"kind": item["type"], "duration_ms": duration,
-                                       "tokens": count if _number(count) and count >= 0 else None})
+            step_entry = {"kind": item["type"], "duration_ms": duration,
+                          "tokens": count if _number(count) and count >= 0 else None}
+            label = None
+            if item["type"] == "McpToolCall":
+                srv, tl = item.get("server"), item.get("tool")
+                if isinstance(srv, str) and isinstance(tl, str) and srv and tl:
+                    label = f"{srv}:{tl}"
+            elif item["type"] == "SubAgentActivity":
+                lbl_parts = [x for x in (item.get("model"), item.get("agent_path")) if isinstance(x, str) and x]
+                if lbl_parts:
+                    label = " · ".join(lbl_parts)
+            elif item["type"] == "Extension" and isinstance(item.get("kind"), str) and item["kind"]:
+                label = item["kind"]
+            elif item["type"] == "CommandExecution":
+                cmd = item.get("command")
+                if isinstance(cmd, list) and cmd:
+                    tail = str(cmd[-1]).strip().splitlines()[0]
+                    if tail:
+                        label = tail[:44]
+                elif isinstance(cmd, str) and cmd.strip():
+                    label = cmd.strip().splitlines()[0][:44]
+            if label:
+                step_entry["label"] = label
+            if item.get("status") == "failed":
+                step_entry["failed"] = True
+            detail["steps"].insert(0, step_entry)
             del detail["steps"][20:]
             if item.get("type") not in ("AgentMessage", "agent_message"):
                 return

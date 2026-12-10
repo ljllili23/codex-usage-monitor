@@ -2,7 +2,7 @@
   'use strict';
 
   const key = Symbol.for('local.codex.titlebar.metrics.v1');
-  const version = 4;
+  const version = 7;
   const previous = window[key];
   if (previous?.version === version) return previous.status();
 
@@ -12,8 +12,17 @@
   const sidebarSelection = `[${threadAttribute}][data-app-action-sidebar-thread-active="true"], ` +
     '[data-app-action-sidebar-thread-row][aria-current="page"]';
   const composerAttribute = 'data-above-composer-conversation-id';
+  const isZh = /^zh(?:[-_]|$)/i.test(
+    globalThis.__CODEX_MONITOR_LANG__ || navigator.languages?.[0] || navigator.language || ''
+  );
+  const t = (zh, en) => (isZh ? zh : en);
   const empty = { speed: null, ttft_ms: null, context_percent: null, speed_history: [] };
-  const labels = { speed: '生成速度', ttft: '首 token 延迟', context: '上下文占用' };
+  const labels = {
+    speed: t('生成速度', 'Speed'),
+    ttft: t('首 token 延迟', 'TTFT'),
+    context: t('上下文占用', 'Context'),
+  };
+  const ringCircumference = +(2 * Math.PI * 5.2).toFixed(2);
 
   const host = document.createElement('span');
   host.dataset.codexTitlebarMetrics = '';
@@ -22,79 +31,98 @@
     <style>
       :host {
         --ct-speed: light-dark(#087451, #65d6a3);
-        --ct-context: light-dark(#315fa8, #91b5ff);
-        --ct-muted: color-mix(in srgb, currentColor 67%, transparent);
-        --ct-rule: color-mix(in srgb, currentColor 14%, transparent);
-        --ct-hover: color-mix(in srgb, currentColor 9%, transparent);
+        --ct-context: light-dark(#315fa8, #7aa7ff);
+        --ct-warn: light-dark(#b26a00, #f0b44c);
+        --ct-danger: light-dark(#c63632, #f06c68);
+        --ct-ctx-tone: var(--ct-context);
+        --ct-muted: color-mix(in srgb, currentColor 65%, transparent);
+        --ct-rule: color-mix(in srgb, currentColor 13%, transparent);
+        --ct-hover: color-mix(in srgb, currentColor 8.5%, transparent);
         --ct-fill: color-mix(in srgb, currentColor 4%, transparent);
+        --ct-card: var(--color-bg-surface, light-dark(#ffffff, #1e2025));
+        --ct-elevated: color-mix(in srgb, currentColor 3.5%, var(--ct-card));
         display: inline-flex; align-items: center; flex: 0 0 auto; margin-inline: 3px;
         pointer-events: auto; -webkit-app-region: no-drag; user-select: none; color: var(--color-text-primary, CanvasText);
+        -webkit-font-smoothing: antialiased;
       }
       :host([data-narrow="hidden"]) { display: none }
       [hidden] { display: none !important }
-      .strip { display: inline-flex; align-items: center; gap: 3px; height: 29px; box-sizing: border-box;
-        padding: 2px; border: 1px solid var(--ct-rule); border-radius: 9px; background: var(--ct-fill); }
-      .rule { width: 1px; height: 12px; background: var(--ct-rule); }
-      .metric { display: inline-flex; align-items: center; gap: 5px; height: 23px; box-sizing: border-box;
-        padding: 0 6px; margin: 0; border: 0; border-radius: 6px; background: transparent; color: inherit;
-        white-space: nowrap; font-family: inherit; font-size: 12px; font-weight: 550; line-height: 1;
-        font-variant-numeric: tabular-nums; cursor: pointer; -webkit-app-region: no-drag; }
+      .strip { display: inline-flex; align-items: center; gap: 2px; height: 28px; box-sizing: border-box;
+        padding: 2px 3px; border: 1px solid var(--ct-rule); border-radius: 999px; background: var(--ct-fill);
+        transition: border-color 140ms ease-out, background-color 140ms ease-out; }
+      .strip:hover { border-color: color-mix(in srgb, currentColor 20%, transparent); }
+      .rule { width: 1px; height: 11px; background: var(--ct-rule); flex-shrink: 0; }
+      .metric { display: inline-flex; align-items: center; gap: 5px; height: 22px; box-sizing: border-box;
+        padding: 0 7px; margin: 0; border: 0; border-radius: 999px; background: transparent; color: inherit;
+        white-space: nowrap; font-family: inherit; font-size: 12px; font-weight: 520; line-height: 1;
+        font-variant-numeric: tabular-nums; cursor: pointer; -webkit-app-region: no-drag;
+        transition: background-color 120ms ease-out, color 120ms ease-out; }
       .metric[aria-expanded="true"], .metric:hover { background: var(--ct-hover); }
       .metric:focus-visible { outline: 1px solid var(--ct-context); outline-offset: -1px; }
-      .metric b { font-weight: 630; }
+      .metric b { font-weight: 620; letter-spacing: -.01em; }
       .metric[data-metric="speed"] b { color: var(--ct-speed); }
+      .metric[data-metric="context"] b { color: var(--ct-ctx-tone); }
       .metric[data-empty] b { color: var(--ct-muted); }
-      .unit-label { color: var(--ct-muted); font-size: 10px; font-weight: 500; }
+      .unit-label { color: var(--ct-muted); font-size: 10.5px; font-weight: 500; }
       :host([data-narrow="compact"]) .unit-label { display: none; }
-      :host([data-narrow="compact"]) .metric { padding-inline: 4px; }
-      .ring { flex: 0 0 auto; width: 13px; height: 13px; border-radius: 50%;
-        background: conic-gradient(var(--ct-context) var(--ct-used, 0%), var(--ct-rule) 0);
-        mask: radial-gradient(farthest-side, transparent calc(100% - 2.4px), #000 calc(100% - 1.7px)); }
+      :host([data-narrow="compact"]) .metric { padding-inline: 5px; }
+      .ring-svg { flex: 0 0 auto; width: 14px; height: 14px; transform: rotate(-90deg); }
+      .ring-track { fill: none; stroke: color-mix(in srgb, currentColor 20%, transparent); stroke-width: 2; }
+      .ring-fill { fill: none; stroke: var(--ct-ctx-tone); stroke-width: 2; stroke-linecap: round;
+        transition: stroke-dashoffset 220ms ease-out, stroke 140ms ease-out; }
       .detail-trigger { width: 22px; padding: 0; justify-content: center; color: var(--ct-muted); }
       .detail-trigger::before { content: ''; width: 5px; height: 5px; border-right: 1.5px solid currentColor;
-        border-bottom: 1.5px solid currentColor; transform: translateY(-1px) rotate(45deg); }
+        border-bottom: 1.5px solid currentColor; transform: translateY(-1px) rotate(45deg); transition: transform 140ms ease-out; }
       .detail-trigger[aria-expanded="true"]::before { transform: translateY(2px) rotate(225deg); }
-      aside { position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: 236px;
-        padding: 13px 14px; border: 1px solid var(--ct-rule); border-radius: 12px;
-        background: var(--color-bg-surface, light-dark(#fff, #222327)); color: var(--color-text-primary, CanvasText);
-        box-shadow: 0 7px 23px rgb(0 0 0 / .23); font-family: inherit; font-size: 11px;
+      aside { position: fixed; inset: auto; margin: 0; box-sizing: border-box; width: 252px;
+        padding: 12px 14px; border: 1px solid var(--ct-rule); border-radius: 12px;
+        background: var(--ct-card); color: var(--color-text-primary, CanvasText);
+        box-shadow: 0 10px 28px rgb(0 0 0 / .26); font-family: inherit; font-size: 11px;
         font-variant-numeric: tabular-nums; -webkit-app-region: no-drag; }
-      .heading { display: block; color: var(--ct-muted); font-size: 11px; font-weight: 570; }
-      .readout { display: flex; justify-content: space-between; align-items: center; gap: 7px; min-height: 41px; margin-block: 3px; }
-      .value { color: inherit; white-space: nowrap; font-size: 22px; font-weight: 650; letter-spacing: -.6px; }
+      .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .heading { display: block; color: var(--ct-muted); font-size: 11px; font-weight: 580; }
+      .card-pill { font-size: 10px; font-weight: 550; color: var(--ct-muted); padding: 1px 6px;
+        border-radius: 999px; background: var(--ct-fill); border: 1px solid var(--ct-rule); }
+      .readout { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 40px; margin-block: 4px 3px; }
+      .value { color: inherit; white-space: nowrap; font-size: 22px; font-weight: 660; letter-spacing: -.5px; }
       .value small { color: var(--ct-muted); font-size: 12px; letter-spacing: 0; font-weight: 510; }
       [data-mode="speed"] .value { color: var(--ct-speed); }
-      [data-mode="context"] .value { color: var(--ct-context); }
-      canvas { display: block; width: 89px; height: 34px; color: var(--ct-speed); }
-      .context-track { height: 4px; margin-block: 2px 11px; background: var(--ct-rule); border-radius: 4px; overflow: hidden; }
-      .context-fill { height: 100%; width: var(--ct-used, 0%); background: var(--ct-context); border-radius: 4px; }
+      [data-mode="context"] .value { color: var(--ct-ctx-tone); }
+      canvas { display: block; width: 92px; height: 34px; color: var(--ct-speed); }
+      .context-track { display: flex; height: 5px; margin-block: 3px 9px; background: var(--ct-rule); border-radius: 999px; overflow: hidden; }
+      .context-cached { height: 100%; width: 0%; background: var(--ct-ctx-tone); transition: width 200ms ease-out; }
+      .context-uncached { height: 100%; width: 0%; background: color-mix(in srgb, var(--ct-ctx-tone) 48%, var(--ct-muted)); transition: width 200ms ease-out; }
       .note { margin: 0; color: var(--ct-muted); font-size: 11px; line-height: 1.45; }
     </style>
-    <div class="strip" role="group" aria-label="当前聊天的性能指标">
+    <div class="strip" role="group" aria-label="${t('当前聊天的性能指标', 'Current chat performance metrics')}">
       <button class="metric" data-metric="speed" type="button" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"><b data-value="speed">—</b></button>
       <span class="rule" aria-hidden="true"></span>
-      <button class="metric" data-metric="ttft" type="button" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"><span class="unit-label">首 token</span><b data-value="ttft">—</b></button>
+      <button class="metric" data-metric="ttft" type="button" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"><span class="unit-label">${t('首 token', 'TTFT')}</span><b data-value="ttft">—</b></button>
       <span class="rule" aria-hidden="true"></span>
-      <button class="metric" data-metric="context" type="button" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"><span class="ring" aria-hidden="true"></span><b data-value="context">—</b></button>
-      <button class="metric detail-trigger" type="button" aria-label="会话详情" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"></button>
+      <button class="metric" data-metric="context" type="button" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"><svg class="ring-svg" viewBox="0 0 14 14" aria-hidden="true"><circle class="ring-track" cx="7" cy="7" r="5.2"/><circle class="ring-fill" cx="7" cy="7" r="5.2" stroke-dasharray="${ringCircumference}" stroke-dashoffset="${ringCircumference}"/></svg><b data-value="context">—</b></button>
+      <button class="metric detail-trigger" type="button" aria-label="${t('会话详情', 'Session details')}" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"></button>
     </div>
     <aside id="ct-detail" popover="manual" role="region" aria-labelledby="ct-heading">
-      <strong class="heading" id="ct-heading"></strong>
+      <div class="card-head"><strong class="heading" id="ct-heading"></strong><span class="card-pill" hidden></span></div>
       <div class="readout"><strong class="value"><span></span><small></small></strong><canvas hidden aria-hidden="true"></canvas></div>
-      <div class="context-track" aria-hidden="true" hidden><div class="context-fill"></div></div>
+      <div class="context-track" aria-hidden="true" hidden><div class="context-cached"></div><div class="context-uncached"></div></div>
       <p class="note"></p>
     </aside>`;
 
   const strip = shadow.querySelector('.strip');
   const buttons = Array.from(strip.querySelectorAll('button[data-metric]'));
   const detailTrigger = strip.querySelector('.detail-trigger');
-  const sessionDetails = createSessionDetails(shadow, detailTrigger);
+  const sessionDetails = createSessionDetails(shadow, detailTrigger, isZh);
   const card = shadow.querySelector('aside');
   const heading = card.querySelector('.heading');
+  const cardPill = card.querySelector('.card-pill');
   const readout = card.querySelector('.value span');
   const unit = card.querySelector('.value small');
   const canvas = card.querySelector('canvas');
   const progress = card.querySelector('.context-track');
+  const progressCached = card.querySelector('.context-cached');
+  const progressUncached = card.querySelector('.context-uncached');
+  const ringFill = strip.querySelector('.ring-fill');
   const note = shadow.querySelector('.note');
   let selected = null;
   let revision = 0;
@@ -145,7 +173,11 @@
       button.toggleAttribute('data-empty', value === '—');
       button.setAttribute('aria-label', `${labels[metric]} ${value}`);
     }
-    host.style.setProperty('--ct-used', `${Math.min(100, Math.max(0, metrics.context_percent ?? 0))}%`);
+    const pct = Math.min(100, Math.max(0, metrics.context_percent ?? 0));
+    const offset = +(ringCircumference * (1 - pct / 100)).toFixed(2);
+    ringFill.style.strokeDashoffset = String(offset);
+    host.style.setProperty('--ct-ctx-tone', pct >= 90 ? 'var(--ct-danger)' : pct >= 75 ? 'var(--ct-warn)' : 'var(--ct-context)');
+    host.style.setProperty('--ct-used', `${pct}%`);
     if (activeButton) paintCard();
     sessionDetails.update(metrics, selected);
   }
@@ -202,14 +234,35 @@
     if (!canvas.hidden) paintTrend(samples);
 
     if (missing) {
-      note.textContent = selected ? '这条聊天暂无此项记录' : '打开聊天后查看读数';
+      cardPill.hidden = true;
+      note.textContent = selected
+        ? t('这条聊天暂无此项记录', 'No data for this chat yet')
+        : t('打开聊天后查看读数', 'Open a chat to view metrics');
     } else if (metric === 'speed') {
-      note.textContent = '按最近完成的输出估算';
+      const avg = currentMetrics.detail?.avg_speed;
+      cardPill.hidden = !Number.isFinite(avg);
+      if (!cardPill.hidden) cardPill.textContent = t(`均值 ≈${avg.toFixed(1)}`, `Avg ≈${avg.toFixed(1)}`);
+      note.textContent = t('按最近完成的输出估算', 'Estimated from recent completed output');
     } else if (metric === 'ttft') {
-      note.textContent = '最近一次有记录的响应';
+      const turns = currentMetrics.detail?.turn_count;
+      cardPill.hidden = !turns;
+      if (!cardPill.hidden) cardPill.textContent = t(`${turns} 轮`, `${turns} turns`);
+      note.textContent = t('最近一次有记录的响应', 'Most recent recorded response');
     } else {
-      const remaining = Math.max(0, 100 - Math.round(currentMetrics.context_percent));
-      note.textContent = `剩余 ${remaining}% 的上下文空间`;
+      const ctx = currentMetrics.detail?.context;
+      const pct = Math.min(100, Math.max(0, currentMetrics.context_percent));
+      const remaining = Math.max(0, 100 - Math.round(pct));
+      const hasSplit = ctx && Number.isFinite(ctx.input) && ctx.window > 0;
+      const cached = hasSplit && Number.isFinite(ctx.cached) ? Math.min(ctx.input, Math.max(0, ctx.cached)) : 0;
+      const cachedPct = hasSplit ? Math.min(pct, 100 * cached / ctx.window) : 0;
+      progressCached.style.width = `${cachedPct}%`;
+      progressUncached.style.width = `${Math.max(0, pct - cachedPct)}%`;
+      cardPill.hidden = !(hasSplit && Number.isFinite(ctx.cached) && ctx.input > 0);
+      if (!cardPill.hidden) {
+        const hit = Math.round((cached / ctx.input) * 100);
+        cardPill.textContent = t(`缓存 ${hit}%`, `Cache ${hit}%`);
+      }
+      note.textContent = t(`剩余 ${remaining}% 的上下文空间`, `${remaining}% context remaining`);
     }
   }
 

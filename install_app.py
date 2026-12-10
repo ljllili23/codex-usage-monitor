@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from monitor import tr
+
 
 SOURCE = Path(__file__).resolve().parent
 BUNDLE_NAME = 'Codex Usage Monitor.app'
@@ -51,7 +53,7 @@ def build_bundle(bundle, interpreter):
             'CFBundleDisplayName': 'Codex Usage Monitor',
             'CFBundleExecutable': 'Launch',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '0.3.4',
+            'CFBundleShortVersionString': '0.3.5',
             'CFBundleVersion': '1',
             'LSMinimumSystemVersion': '14.0',
             'LSUIElement': True,
@@ -64,7 +66,8 @@ def install(directory, interpreter):
     if target.exists():
         with (target / 'Contents' / 'Info.plist').open('rb') as stream:
             if plistlib.load(stream).get('CFBundleIdentifier') != BUNDLE_ID:
-                raise FileExistsError(f'目标名称已被其他应用占用：{target}')
+                raise FileExistsError(tr(f'目标名称已被其他应用占用：{target}',
+                                         f'Destination name is already used by another app: {target}'))
     with tempfile.TemporaryDirectory(prefix='.codex-usage-monitor-', dir=directory) as temporary:
         staging = Path(temporary) / BUNDLE_NAME
         backup = Path(temporary) / 'previous.app'
@@ -91,7 +94,8 @@ def set_autostart(target=None, interpreter=None):
     previous = path.read_bytes() if path.exists() else None
     previous_config = plistlib.loads(previous) if previous is not None else None
     if previous_config is not None and previous_config.get('Label') != AGENT_ID:
-        raise FileExistsError(f'自动启动配置路径已被占用：{path}')
+        raise FileExistsError(tr(f'自动启动配置路径已被占用：{path}',
+                                 f'Autostart plist path is already occupied: {path}'))
     loaded = subprocess.run([launchctl, 'print', job], capture_output=True).returncode == 0
     if target is None:
         if loaded:
@@ -150,23 +154,25 @@ def main():
                          help='Stop automatic loading')
     args = parser.parse_args()
     if sys.platform != 'darwin':
-        parser.exit(1, '启动应用仅支持 macOS。\n')
+        parser.exit(1, tr('启动应用仅支持 macOS。\n', 'Launcher app is only supported on macOS.\n'))
     if not args.disable_autostart and importlib.util.find_spec('websocket') is None:
-        parser.exit(1, '请先给这个 Python 环境安装 requirements.txt。\n')
+        parser.exit(1, tr('请先给这个 Python 环境安装 requirements.txt。\n',
+                            'Please install requirements.txt into this Python environment first.\n'))
     try:
         if args.disable_autostart:
             set_autostart()
-            print('监控自动加载已关闭。')
+            print(tr('监控自动加载已关闭。', 'Automatic monitor loading disabled.'))
             return
         interpreter = Path(sys.executable).absolute()
         target = install(args.applications_dir.expanduser().absolute(), interpreter)
         if args.enable_autostart:
             set_autostart(target, interpreter)
-            print('监控自动加载已启用，继续使用原来的 ChatGPT 图标。')
+            print(tr('监控自动加载已启用，继续使用原来的 ChatGPT 图标。',
+                     'Automatic monitor loading enabled; keep using the original ChatGPT icon.'))
             return
     except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException) as error:
         parser.exit(1, f'{error}\n')
-    print(f'启动入口已安装到 {target}')
+    print(tr(f'启动入口已安装到 {target}', f'Launcher installed to {target}'))
 
 
 if __name__ == '__main__':

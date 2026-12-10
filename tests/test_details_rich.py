@@ -1,0 +1,267 @@
+from contextlib import closing
+import json
+import sqlite3
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+import metrics
+import monitor
+
+
+class RichMetricsTest(unittest.TestCase):
+    def test_parses_meta_requests_tools_steps_subagents_and_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sessions = root / 'sessions'
+            sessions.mkdir()
+            db_path = root / 'state_5.sqlite'
+            now = int(time.time())
+
+            parent_id = '11111111-1111-1111-1111-111111111111'
+            child_id = '22222222-2222-2222-2222-222222222222'
+            old_id = '33333333-3333-3333-3333-333333333333'
+            with closing(sqlite3.connect(db_path)) as conn:
+                conn.executescript(
+                    """
+                    CREATE TABLE threads (
+                        id TEXT PRIMARY KEY,
+                        rollout_path TEXT NOT NULL,
+                        created_at INTEGER NOT NULL,
+                        updated_at INTEGER NOT NULL,
+                        source TEXT NOT NULL,
+                        model_provider TEXT NOT NULL,
+                        cwd TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        sandbox_policy TEXT NOT NULL,
+                        approval_mode TEXT NOT NULL,
+                        tokens_used INTEGER NOT NULL DEFAULT 0,
+                        has_user_event INTEGER NOT NULL DEFAULT 0,
+                        archived INTEGER NOT NULL DEFAULT 0,
+                        git_branch TEXT,
+                        agent_nickname TEXT,
+                        agent_role TEXT,
+                        model TEXT,
+                        reasoning_effort TEXT
+                    );
+                    CREATE TABLE thread_spawn_edges (
+                        parent_thread_id TEXT NOT NULL,
+                        child_thread_id TEXT NOT NULL PRIMARY KEY,
+                        status TEXT NOT NULL
+                    );
+                    """
+                )
+                conn.execute(
+                    "INSERT INTO threads (id, rollout_path, created_at, updated_at, source, model_provider, cwd, title, sandbox_policy, approval_mode, tokens_used, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (parent_id, str(sessions / f'rollout-2026-12-10-{parent_id}.jsonl'), now - 60, now, 'chatgpt', 'openai', '/tmp/work/codex-monitor', 'Parent chat', 'workspace-write', 'never', 50000, 'gpt-5.4'),
+                )
+                conn.execute(
+                    "INSERT INTO threads (id, rollout_path, created_at, updated_at, source, model_provider, cwd, title, sandbox_policy, approval_mode, tokens_used, agent_nickname, agent_role, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (child_id, str(sessions / 'rollout-child.jsonl'), now - 30, now - 5, 'subagent', 'openai', '/tmp/work/codex-monitor', 'Audit UI', 'read-only', 'never', 12400, 'UI Auditor', 'explorer', 'gpt-5.4-mini'),
+                )
+                conn.execute(
+                    "INSERT INTO threads (id, rollout_path, created_at, updated_at, source, model_provider, cwd, title, sandbox_policy, approval_mode, tokens_used, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (old_id, str(sessions / 'rollout-old.jsonl'), now - 10 * 86400, now - 10 * 86400, 'cli', 'openai', '/tmp/work/other-app', 'Old chat', 'read-only', 'never', 20000, 'gpt-5.3'),
+                )
+                conn.execute(
+                    "INSERT INTO thread_spawn_edges VALUES (?, ?, ?)",
+                    (parent_id, child_id, 'completed'),
+                )
+                conn.commit()
+
+            rollout = sessions / f'rollout-2026-12-10T10-00-00-{parent_id}.jsonl'
+            events = [
+                {
+                    'timestamp': '2026-12-10T10:00:00Z',
+                    'type': 'session_meta',
+                    'payload': {
+                        'id': parent_id,
+                        'cwd': '/tmp/work/codex-monitor',
+                        'git': {'branch': 'main'},
+                    },
+                },
+                {
+                    'timestamp': '2026-12-10T10:00:01Z',
+                    'type': 'turn_context',
+                    'payload': {
+                        'model': 'gpt-5.4',
+                        'effort': 'high',
+                        'sandbox_policy': {'type': 'workspace-write'},
+                        'approval_policy': 'on-request',
+                    },
+                },
+                {
+                    'timestamp': '2026-12-10T10:00:05Z',
+                    'type': 'token_usage_record',
+                    'payload': {
+                        'model': 'gpt-5.4',
+                        'usage': {'input_tokens': 10000, 'cached_input_tokens': 8000, 'output_tokens': 500, 'reasoning_output_tokens': 120},
+                    },
+                },
+                {
+                    'timestamp': '2026-12-10T10:00:06Z',
+                    'type': 'compacted',
+                    'payload': {'message': 'summary'},
+                },
+                {
+                    'timestamp': '2026-12-10T10:00:08Z',
+                    'type': 'response_item',
+                    'payload': {
+                        'type': 'function_call',
+                        'name': 'exec_command',
+                        'arguments': '{"cmd":"pytest -q"}',
+                    },
+                },
+                {
+                    'timestamp': '2026-12-10T10:00:08Z',
+                    'type': 'response_item',
+                    'payload': {
+                        'type': 'function_call',
+                        'namespace': 'github',
+                        'name': 'get_pull_request',
+                        'arguments': '{}',
+                    },
+                },
+                {
+                    'timestamp': '2026-12-10T10:00:09Z',
+                    'type': 'event_msg',
+                    'payload': {
+                        'type': 'item_completed',
+                        'item': {'type': 'CommandExecution', 'duration_ms': 420, 'command': 'pytest -q', 'status': 'failed'},
+                    },
+                },
+                {
+                    'timestamp': '2026-12-10T10:00:10Z',
+                    'type': 'event_msg',
+                    'payload': {
+                        'type': 'item_completed',
+                        'item': {'type': 'McpToolCall', 'duration_ms': 150, 'server': 'github', 'tool': 'get_pull_request'},
+                    },
+                },
+            ]
+            rollout.write_text('\n'.join(json.dumps(e) for e in events) + '\n', encoding='utf-8')
+
+            reader = metrics.SessionMetrics(root)
+            data = reader.read(parent_id)
+
+            detail = data['detail']
+            self.assertEqual(detail['meta']['model'], 'gpt-5.4')
+            self.assertEqual(detail['meta']['effort'], 'high')
+            self.assertEqual(detail['meta']['cwd'], '/tmp/work/codex-monitor')
+            self.assertEqual(detail['meta']['git_branch'], 'main')
+            self.assertEqual(detail['meta']['sandbox'], 'workspace-write')
+            self.assertEqual(detail['meta']['approval'], 'on-request')
+            self.assertEqual(detail['meta']['compactions'], 1)
+            self.assertEqual(detail['request_count'], 1)
+            self.assertEqual(detail['models']['gpt-5.4']['requests'], 1)
+            self.assertEqual(detail['models']['gpt-5.4']['cached'], 8000)
+            self.assertEqual(detail['tools']['exec_command'], 1)
+            self.assertEqual(detail['tools']['github:get_pull_request'], 1)
+            self.assertEqual(detail['steps'][0]['label'], 'github:get_pull_request')
+            self.assertEqual(detail['steps'][1]['label'], 'pytest -q')
+            self.assertTrue(detail['steps'][1]['failed'])
+            self.assertEqual(detail['subagents']['count'], 1)
+            self.assertEqual(detail['subagents']['tokens_used'], 12400)
+            self.assertEqual(detail['subagents']['items'][0]['status'], 'completed')
+            self.assertEqual(detail['history']['today']['sessions'], 2)
+            self.assertEqual(detail['history']['d30']['sessions'], 3)
+
+
+class RichDetailsUiTest(unittest.TestCase):
+    def test_renders_enriched_tabs_and_history(self):
+        thread_id = '11111111-1111-1111-1111-111111111111'
+        html = f"""<!doctype html><meta charset="utf-8">
+        <style>
+          [data-app-shell-main-titlebar] {{ display:flex; align-items:center; height:42px }}
+          .ms-auto {{ margin-inline-start:auto; display:flex; gap:8px }}
+        </style>
+        <body>
+        <header data-app-shell-main-titlebar><span>Workspace</span><div class="ms-auto"><button type="button">Settings</button></div></header>
+        <nav><div data-app-action-sidebar-thread-id="local:{thread_id}" data-app-action-sidebar-thread-active="true">Chat</div></nav>
+        <main data-above-composer-conversation-id="local:{thread_id}"><input></main>
+        </body></html>"""
+        payload = {
+            'speed': 42.5,
+            'ttft_ms': 1200,
+            'context_percent': 25.0,
+            'speed_history': [40.0, 42.5],
+            'detail': {
+                'avg_speed': 41.2,
+                'speed_samples': 2,
+                'context': {'input': 25000, 'cached': 20000, 'window': 100000},
+                'latest': {'input': 25000, 'cached': 20000, 'output': 600, 'reasoning': 150},
+                'totals': {'input': 50000, 'cached': 40000, 'output': 1200, 'reasoning': 300},
+                'rate_limits': {'observed_at': 1796800000, 'windows': [{'minutes': 300, 'used_percent': 10.0, 'resets_at': 1796818000}]},
+                'meta': {
+                    'model': 'gpt-5.4',
+                    'effort': 'high',
+                    'cwd': '/Users/dev/codex-monitor',
+                    'sandbox': 'workspace-write',
+                    'approval': 'never',
+                    'git_branch': 'main',
+                    'compactions': 2,
+                },
+                'request_count': 3,
+                'requests': [
+                    {'ts': '2026-12-10T10:00:05Z', 'model': 'gpt-5.4', 'input': 25000, 'cached': 20000, 'output': 600, 'reasoning': 150},
+                ],
+                'models': {
+                    'gpt-5.4': {'requests': 3, 'input': 50000, 'cached': 40000, 'output': 1200, 'reasoning': 300},
+                },
+                'tools': {'exec_command': 5, 'github:get_pull_request': 2},
+                'subagents': {
+                    'count': 1,
+                    'tokens_used': 12400,
+                    'items': [{'id': 'c1', 'status': 'completed', 'title': 'Audit UI', 'model': 'gpt-5.4-mini', 'tokens': 12400}],
+                },
+                'history': {
+                    'today': {'sessions': 4, 'tokens': 120000},
+                    'd7': {'sessions': 12, 'tokens': 540000},
+                    'd30': {'sessions': 30, 'tokens': 1500000},
+                    'all': {'sessions': 42, 'tokens': 2100000},
+                    'top_models': [{'name': 'gpt-5.4', 'sessions': 25, 'tokens': 1300000}],
+                    'top_projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 20, 'tokens': 1100000}],
+                },
+                'turns': [{'status': 'completed', 'duration_ms': 3200, 'ttft_ms': 1200}],
+                'turn_count': 1,
+                'steps': [
+                    {'kind': 'CommandExecution', 'duration_ms': 420, 'tokens': None, 'label': 'pytest -q', 'failed': True},
+                ],
+                'step_count': 1,
+            },
+        }
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={'width': 960, 'height': 720})
+            page.set_content(html)
+            state = page.evaluate(monitor.build_widget('en-US'))
+            page.evaluate(f'args => {monitor.CONTROLLER}.update(...args)', [thread_id, state['revision'], payload])
+            page.get_by_role('button', name='Session details').click()
+            panel = page.get_by_role('dialog', name='Current Chat')
+            overview_text = panel.inner_text()
+            self.assertIn('gpt-5.4 · high', overview_text)
+            self.assertIn('codex-monitor · main', overview_text)
+            self.assertIn('2 compact', overview_text)
+            self.assertIn('80%', overview_text)
+
+            panel.get_by_role('tab', name='Usage').click()
+            usage_text = panel.inner_text()
+            self.assertIn('By Model', usage_text)
+            self.assertIn('Audit UI', usage_text)
+            self.assertIn('exec_command', usage_text)
+
+            panel.get_by_role('tab', name='Steps').click()
+            steps_text = panel.inner_text()
+            self.assertIn('Recent Model Calls', steps_text)
+            self.assertIn('pytest -q', steps_text)
+            self.assertIn('Failed', steps_text)
+
+            panel.get_by_role('tab', name='History').click()
+            hist_text = panel.inner_text()
+            self.assertIn('Top Models (30d)', hist_text)
+            self.assertIn('Top Workspaces (30d)', hist_text)
+            self.assertIn('2.1M', hist_text)
+            browser.close()
