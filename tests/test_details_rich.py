@@ -167,7 +167,9 @@ class RichMetricsTest(unittest.TestCase):
             self.assertEqual(detail['subagents']['tokens_used'], 12400)
             self.assertEqual(detail['subagents']['items'][0]['status'], 'completed')
             self.assertEqual(detail['history']['today']['sessions'], 2)
+            self.assertEqual(detail['history']['today']['top_models'][0]['name'], 'gpt-5.4')
             self.assertEqual(detail['history']['d30']['sessions'], 3)
+            self.assertEqual(len(detail['history']['d30']['top_projects']), 2)
 
 
 class RichDetailsUiTest(unittest.TestCase):
@@ -218,10 +220,26 @@ class RichDetailsUiTest(unittest.TestCase):
                     'items': [{'id': 'c1', 'status': 'completed', 'title': 'Audit UI', 'model': 'gpt-5.4-mini', 'tokens': 12400}],
                 },
                 'history': {
-                    'today': {'sessions': 4, 'tokens': 120000},
-                    'd7': {'sessions': 12, 'tokens': 540000},
-                    'd30': {'sessions': 30, 'tokens': 1500000},
-                    'all': {'sessions': 42, 'tokens': 2100000},
+                    'today': {
+                        'sessions': 4, 'tokens': 120000,
+                        'top_models': [{'name': 'gpt-5.4-mini', 'sessions': 4, 'tokens': 120000}],
+                        'top_projects': [{'path': '/Users/dev/today-proj', 'name': 'today-proj', 'sessions': 4, 'tokens': 120000}],
+                    },
+                    'd7': {
+                        'sessions': 12, 'tokens': 540000,
+                        'top_models': [{'name': 'gpt-5.4', 'sessions': 10, 'tokens': 500000}],
+                        'top_projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 12, 'tokens': 540000}],
+                    },
+                    'd30': {
+                        'sessions': 30, 'tokens': 1500000,
+                        'top_models': [{'name': 'gpt-5.4', 'sessions': 25, 'tokens': 1300000}],
+                        'top_projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 20, 'tokens': 1100000}],
+                    },
+                    'all': {
+                        'sessions': 42, 'tokens': 2100000,
+                        'top_models': [{'name': 'gpt-5.3-codex', 'sessions': 42, 'tokens': 2100000}],
+                        'top_projects': [{'path': '/Users/dev/all-proj', 'name': 'all-proj', 'sessions': 42, 'tokens': 2100000}],
+                    },
                     'top_models': [{'name': 'gpt-5.4', 'sessions': 25, 'tokens': 1300000}],
                     'top_projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 20, 'tokens': 1100000}],
                 },
@@ -264,4 +282,14 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('Top Models (30d)', hist_text)
             self.assertIn('Top Workspaces (30d)', hist_text)
             self.assertIn('2.1M', hist_text)
+            panel.locator('.session-history-card').first.click()
+            today_text = panel.inner_text()
+            self.assertIn('Top Models (Today)', today_text)
+            self.assertIn('gpt-5.4-mini', today_text)
+            self.assertIn('today-proj', today_text)
+            panel.locator('.session-history-card').last.click()
+            all_text = panel.inner_text()
+            self.assertIn('Top Models (All Time)', all_text)
+            self.assertIn('gpt-5.3-codex', all_text)
+            self.assertIn('all-proj', all_text)
             browser.close()

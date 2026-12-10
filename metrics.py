@@ -177,30 +177,37 @@ class SessionMetrics:
                         "FROM threads",
                         (today_start, today_start, d7_start, d7_start, d30_start, d30_start),
                     ).fetchone()
-                    top_models = [
-                        {"name": r[0] or "unknown", "sessions": r[1], "tokens": r[2]}
-                        for r in conn.execute(
-                            "SELECT COALESCE(NULLIF(model, ''), 'unknown') AS m, COUNT(*), COALESCE(SUM(tokens_used), 0) "
-                            "FROM threads WHERE updated_at >= ? GROUP BY m ORDER BY 3 DESC LIMIT 6",
-                            (d30_start,),
-                        ).fetchall()
-                    ]
-                    top_projects = [
-                        {"path": r[0] or "", "name": Path(r[0]).name or r[0] if r[0] else "—", "sessions": r[1], "tokens": r[2]}
-                        for r in conn.execute(
-                            "SELECT COALESCE(cwd, '') AS c, COUNT(*), COALESCE(SUM(tokens_used), 0) "
-                            "FROM threads WHERE updated_at >= ? AND COALESCE(cwd, '') != '' GROUP BY c ORDER BY 3 DESC LIMIT 6",
-                            (d30_start,),
-                        ).fetchall()
-                    ]
+                    def _breakdown(cutoff):
+                        models = [
+                            {"name": r[0] or "unknown", "sessions": r[1], "tokens": r[2]}
+                            for r in conn.execute(
+                                "SELECT COALESCE(NULLIF(model, ''), 'unknown') AS m, COUNT(*), COALESCE(SUM(tokens_used), 0) "
+                                "FROM threads WHERE updated_at >= ? GROUP BY m ORDER BY 3 DESC LIMIT 6",
+                                (cutoff,),
+                            ).fetchall()
+                        ]
+                        projects = [
+                            {"path": r[0] or "", "name": Path(r[0]).name or r[0] if r[0] else "—", "sessions": r[1], "tokens": r[2]}
+                            for r in conn.execute(
+                                "SELECT COALESCE(cwd, '') AS c, COUNT(*), COALESCE(SUM(tokens_used), 0) "
+                                "FROM threads WHERE updated_at >= ? AND COALESCE(cwd, '') != '' GROUP BY c ORDER BY 3 DESC LIMIT 6",
+                                (cutoff,),
+                            ).fetchall()
+                        ]
+                        return models, projects
+
                     if row:
+                        today_m, today_p = _breakdown(today_start)
+                        d7_m, d7_p = _breakdown(d7_start)
+                        d30_m, d30_p = _breakdown(d30_start)
+                        all_m, all_p = _breakdown(0)
                         history = {
-                            "all": {"sessions": row[0] or 0, "tokens": row[1] or 0},
-                            "today": {"sessions": row[2] or 0, "tokens": row[3] or 0},
-                            "d7": {"sessions": row[4] or 0, "tokens": row[5] or 0},
-                            "d30": {"sessions": row[6] or 0, "tokens": row[7] or 0},
-                            "top_models": top_models,
-                            "top_projects": top_projects,
+                            "all": {"sessions": row[0] or 0, "tokens": row[1] or 0, "top_models": all_m, "top_projects": all_p},
+                            "today": {"sessions": row[2] or 0, "tokens": row[3] or 0, "top_models": today_m, "top_projects": today_p},
+                            "d7": {"sessions": row[4] or 0, "tokens": row[5] or 0, "top_models": d7_m, "top_projects": d7_p},
+                            "d30": {"sessions": row[6] or 0, "tokens": row[7] or 0, "top_models": d30_m, "top_projects": d30_p},
+                            "top_models": d30_m,
+                            "top_projects": d30_p,
                         }
             except sqlite3.Error:
                 history = None

@@ -87,7 +87,12 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         font-size: 10.5px; background: var(--ct-fill); border: 1px solid var(--ct-rule); }
       .session-tool-chip b { color: var(--ct-muted); font-weight: 600; }
       .session-history-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-      .session-history-card { padding: 8px 9px; background: var(--ct-elevated); border: 1px solid var(--ct-rule); border-radius: 10px; }
+      .session-history-card { margin: 0; padding: 8px 9px; background: var(--ct-elevated); border: 1px solid var(--ct-rule); border-radius: 10px;
+        text-align: left; color: inherit; font: inherit; cursor: pointer;
+        transition: background-color 120ms ease-out, border-color 120ms ease-out; }
+      .session-history-card:hover { background: var(--ct-fill); }
+      .session-history-card[aria-pressed="true"] { border-color: var(--ct-context);
+        background: color-mix(in srgb, var(--ct-context) 10%, var(--ct-elevated)); }
       .session-history-card span { display: block; color: var(--ct-muted); font-size: 10px; }
       .session-history-card strong { display: block; margin-top: 3px; font-size: 14px; font-weight: 660; letter-spacing: -.2px; }
       .session-history-card em { display: block; margin-top: 2px; font-style: normal; color: var(--ct-muted); font-size: 10px; }
@@ -182,11 +187,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       <div class="session-page" id="ct-page-history" role="tabpanel" aria-labelledby="ct-tab-history" hidden>
         <div class="session-history-grid" data-history-grid></div>
         <section class="session-section" data-history-models-section hidden>
-          <div class="session-section-head"><h3>${t('近 30 天常用模型', 'Top Models (30d)')}</h3></div>
+          <div class="session-section-head"><h3 data-history-models-title>${t('近 30 天常用模型', 'Top Models (30d)')}</h3></div>
           <div class="session-bars" data-history-models></div>
         </section>
         <section class="session-section" data-history-projects-section hidden>
-          <div class="session-section-head"><h3>${t('近 30 天活跃工作区', 'Top Workspaces (30d)')}</h3></div>
+          <div class="session-section-head"><h3 data-history-projects-title>${t('近 30 天活跃工作区', 'Top Workspaces (30d)')}</h3></div>
           <div class="session-bars" data-history-projects></div>
         </section>
         <p class="session-note" data-history-empty hidden>${t('暂无历史会话汇总数据', 'No cross-session history recorded yet')}</p>
@@ -214,6 +219,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   };
   let readings = {};
   let activeTab = 0;
+  let historyRange = 'd30';
   let lastThread = null;
   let invoker = trigger;
   const query = selector => panel.querySelector(selector);
@@ -442,15 +448,22 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       return;
     }
     const buckets = [
-      ['today', t('今日', 'Today')],
-      ['d7', t('近 7 天', '7 Days')],
-      ['d30', t('近 30 天', '30 Days')],
-      ['all', t('全部历史', 'All Time')],
+      ['today', t('今日', 'Today'), t('今日常用模型', 'Top Models (Today)'), t('今日活跃工作区', 'Top Workspaces (Today)')],
+      ['d7', t('近 7 天', '7 Days'), t('近 7 天常用模型', 'Top Models (7d)'), t('近 7 天活跃工作区', 'Top Workspaces (7d)')],
+      ['d30', t('近 30 天', '30 Days'), t('近 30 天常用模型', 'Top Models (30d)'), t('近 30 天活跃工作区', 'Top Workspaces (30d)')],
+      ['all', t('全部历史', 'All Time'), t('全部常用模型', 'Top Models (All Time)'), t('全部活跃工作区', 'Top Workspaces (All Time)')],
     ];
     grid.replaceChildren(...buckets.map(([key, title]) => {
       const bucket = history[key] ?? { sessions: 0, tokens: 0 };
-      const card = document.createElement('div');
+      const card = document.createElement('button');
+      card.type = 'button';
       card.className = 'session-history-card';
+      card.setAttribute('aria-pressed', String(historyRange === key));
+      card.addEventListener('click', () => {
+        if (historyRange === key) return;
+        historyRange = key;
+        paintHistory(readings.detail?.history);
+      });
       const label = document.createElement('span');
       label.textContent = title;
       const tokensEl = document.createElement('strong');
@@ -460,8 +473,14 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       card.append(label, tokensEl, sessionsEl);
       return card;
     }));
-    paintBars('[data-history-models]', '[data-history-models-section]', history.top_models, item => item.name);
-    paintBars('[data-history-projects]', '[data-history-projects-section]', history.top_projects, item => item.name, item => item.path);
+    const activeMeta = buckets.find(([key]) => key === historyRange) ?? buckets[2];
+    const activeBucket = history[activeMeta[0]] ?? {};
+    const topModels = activeBucket.top_models ?? (activeMeta[0] === 'd30' ? history.top_models : []);
+    const topProjects = activeBucket.top_projects ?? (activeMeta[0] === 'd30' ? history.top_projects : []);
+    text('[data-history-models-title]', activeMeta[2]);
+    text('[data-history-projects-title]', activeMeta[3]);
+    paintBars('[data-history-models]', '[data-history-models-section]', topModels, item => item.name);
+    paintBars('[data-history-projects]', '[data-history-projects-section]', topProjects, item => item.name, item => item.path);
   }
 
   function render() {
