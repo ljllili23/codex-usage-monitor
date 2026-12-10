@@ -859,60 +859,90 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     return 3 * inv * inv * s * 1 + 3 * inv * s * s * 1 + s * s * s;
   }
 
-  function buildSmoothAreaPaths(coords, baseY, topPad) {
-    if (!coords.length) return { dLine: '', dArea: '' };
-    let dLine = `M ${coords[0].x},${coords[0].y}`;
+  function splineSegments(coords, baseY, topPad) {
+    const segs = [];
     for (let i = 0; i < coords.length - 1; i += 1) {
       const p0 = coords[Math.max(0, i - 1)];
       const p1 = coords[i];
       const p2 = coords[i + 1];
       const p3 = coords[Math.min(coords.length - 1, i + 2)];
-      const cp1x = +(p1.x + (p2.x - p0.x) / 6).toFixed(1);
-      const cp1y = +Math.min(baseY, Math.max(topPad, p1.y + (p2.y - p0.y) / 6)).toFixed(1);
-      const cp2x = +(p2.x - (p3.x - p1.x) / 6).toFixed(1);
-      const cp2y = +Math.min(baseY, Math.max(topPad, p2.y - (p3.y - p1.y) / 6)).toFixed(1);
-      dLine += ` C ${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
+      const cp1x = +(p1.x + (p2.x - p0.x) / 6).toFixed(2);
+      const cp1y = +Math.min(baseY, Math.max(topPad, p1.y + (p2.y - p0.y) / 6)).toFixed(2);
+      const cp2x = +(p2.x - (p3.x - p1.x) / 6).toFixed(2);
+      const cp2y = +Math.min(baseY, Math.max(topPad, p2.y - (p3.y - p1.y) / 6)).toFixed(2);
+      segs.push({ p1, p2, cp1x, cp1y, cp2x, cp2y });
+    }
+    return segs;
+  }
+
+  function buildSmoothAreaPaths(coords, baseY, topPad) {
+    if (!coords.length) return { dLine: '', dArea: '' };
+    const segs = splineSegments(coords, baseY, topPad);
+    let dLine = `M ${coords[0].x},${coords[0].y}`;
+    for (const { p2, cp1x, cp1y, cp2x, cp2y } of segs) {
+      dLine += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x},${p2.y}`;
     }
     const dArea = `${dLine} L ${coords[coords.length - 1].x},${baseY} L ${coords[0].x},${baseY} Z`;
     return { dLine, dArea };
   }
 
-  function resampleCurve(coords, gridN, leftX, rightX) {
+  function sampleSplineGrid(coords, baseY, topPad, gridN = 64) {
+    const segs = splineSegments(coords, baseY, topPad);
+    if (!segs.length) return coords;
+    const dense = [];
+    for (const s of segs) {
+      const steps = 10;
+      for (let k = 0; k < steps; k += 1) {
+        const t = k / steps, inv = 1 - t;
+        const bx = inv ** 3 * s.p1.x + 3 * inv ** 2 * t * s.cp1x + 3 * inv * t ** 2 * s.cp2x + t ** 3 * s.p2.x;
+        const by = inv ** 3 * s.p1.y + 3 * inv ** 2 * t * s.cp1y + 3 * inv * t ** 2 * s.cp2y + t ** 3 * s.p2.y;
+        dense.push({ x: bx, y: by });
+      }
+    }
+    const last = coords[coords.length - 1];
+    dense.push({ x: last.x, y: last.y });
+    const leftX = coords[0].x, rightX = last.x;
     const out = [];
+    let ptr = 0;
     for (let k = 0; k < gridN; k += 1) {
-      const u = gridN === 1 ? 0 : k / (gridN - 1);
-      const x = +(leftX + u * (rightX - leftX)).toFixed(1);
-      const pos = u * (coords.length - 1);
-      const idx = Math.min(coords.length - 2, Math.floor(pos));
-      const frac = pos - idx;
-      const y = +(coords[idx].y + (coords[Math.min(coords.length - 1, idx + 1)].y - coords[idx].y) * frac).toFixed(1);
-      out.push({ x, y });
+      const tx = leftX + (k / (gridN - 1)) * (rightX - leftX);
+      while (ptr < dense.length - 2 && dense[ptr + 1].x < tx) ptr += 1;
+      const a = dense[ptr], b = dense[Math.min(dense.length - 1, ptr + 1)];
+      const span = b.x - a.x;
+      const frac = span > 1e-6 ? Math.max(0, Math.min(1, (tx - a.x) / span)) : 0;
+      out.push({ x: +tx.toFixed(1), y: +(a.y + (b.y - a.y) * frac).toFixed(1) });
     }
     return out;
   }
 
-  function animateMorphPath(svg, areaPath, linePath, finalCoords, baseY, topPad) {
+  function animateMorphPath(svg, areaPath, linePath, finalCoords, baseY, topPad, sig) {
     const prev = svgMorphCache.get(svg);
     if (prev?.raf) cancelAnimationFrame(prev.raf);
-    const gridN = 48;
-    const leftX = finalCoords[0].x;
-    const rightX = finalCoords[finalCoords.length - 1].x;
-    const targetGrid = resampleCurve(finalCoords, gridN, leftX, rightX);
-    if (!canAnimate() || !prev?.grid || prev.grid.length !== gridN) {
+    const gridN = 64;
+    const targetGrid = sampleSplineGrid(finalCoords, baseY, topPad, gridN);
+    const setGridPaths = grid => {
+      const dLine = grid.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x},${pt.y}`).join(' ');
+      const dArea = `${dLine} L ${grid[grid.length - 1].x},${baseY} L ${grid[0].x},${baseY} Z`;
+      areaPath.setAttribute('d', dArea);
+      linePath.setAttribute('d', dLine);
+    };
+    const startGrid = prev?.curGrid || prev?.grid;
+    if (!canAnimate() || !startGrid || startGrid.length !== gridN) {
       const { dLine, dArea } = buildSmoothAreaPaths(finalCoords, baseY, topPad);
       areaPath.setAttribute('d', dArea);
       linePath.setAttribute('d', dLine);
-      svgMorphCache.set(svg, { grid: targetGrid, raf: 0 });
+      svgMorphCache.set(svg, { grid: targetGrid, curGrid: targetGrid, sig, raf: 0 });
       return;
     }
-    const startGrid = prev.grid;
+    setGridPaths(startGrid);
     const startTs = performance.now();
-    const state = { grid: targetGrid, raf: 0 };
+    const state = { grid: targetGrid, curGrid: startGrid, sig, raf: 0 };
     svgMorphCache.set(svg, state);
     const step = now => {
       const raw = Math.min(1, (now - startTs) / 240);
       if (raw >= 1) {
         state.raf = 0;
+        state.curGrid = targetGrid;
         const { dLine, dArea } = buildSmoothAreaPaths(finalCoords, baseY, topPad);
         areaPath.setAttribute('d', dArea);
         linePath.setAttribute('d', dLine);
@@ -923,9 +953,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         x: pt.x,
         y: +(startGrid[i].y + (pt.y - startGrid[i].y) * e).toFixed(1),
       }));
-      const { dLine, dArea } = buildSmoothAreaPaths(mid, baseY, topPad);
-      areaPath.setAttribute('d', dArea);
-      linePath.setAttribute('d', dLine);
+      state.curGrid = mid;
+      setGridPaths(mid);
       state.raf = requestAnimationFrame(step);
     };
     state.raf = requestAnimationFrame(step);
@@ -933,9 +962,22 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
   function renderAreaChart({ svg, axis, tip, peakEl, metaEl, gradId, W, H, pts, valKey = 'tokens', peak, metaText, formatPeak, formatTip }) {
     if (!pts || pts.length < 2) {
+      const prev = svgMorphCache.get(svg);
+      if (prev?.raf) cancelAnimationFrame(prev.raf);
       svg.replaceChildren();
       svgMorphCache.delete(svg);
       return false;
+    }
+    const vals = pts.map(p => (Number.isFinite(p[valKey]) ? p[valKey] : 0));
+    const sig = `${W}:${H}:${pts.map((p, i) => `${p.label}=${vals[i]}`).join('|')}`;
+    const cached = svgMorphCache.get(svg);
+    if (cached && cached.sig === sig && !cached.raf && svg.childElementCount > 0) {
+      if (metaEl && metaText !== undefined) metaEl.textContent = metaText;
+      if (peakEl) {
+        peakEl.hidden = !peak;
+        if (peak) peakEl.textContent = formatPeak(peak);
+      }
+      return true;
     }
     tip.hidden = true;
     if (metaEl && metaText !== undefined) metaEl.textContent = metaText;
@@ -944,7 +986,6 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       if (peak) peakEl.textContent = formatPeak(peak);
     }
     const topPad = 10, baseY = H - 8;
-    const vals = pts.map(p => (Number.isFinite(p[valKey]) ? p[valKey] : 0));
     const minVal = Math.min(0, ...vals);
     const maxVal = Math.max(1e-6, ...vals);
     const span = Math.max(1e-6, maxVal - minVal);
@@ -998,7 +1039,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     });
     children.push(cross, dot, hit);
     svg.replaceChildren(...children);
-    animateMorphPath(svg, areaPath, linePath, coords, baseY, topPad);
+    animateMorphPath(svg, areaPath, linePath, coords, baseY, topPad, sig);
 
     if (axis) {
       const tickCount = Math.min(5, pts.length);

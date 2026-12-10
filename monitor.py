@@ -33,7 +33,7 @@ def build_widget(lang=None):
 
 WIDGET = build_widget()
 CONTROLLER = "window[Symbol.for('local.codex.titlebar.metrics.v1')]"
-WIDGET_VERSION = 16
+WIDGET_VERSION = 17
 HTTP = build_opener(ProxyHandler({}))
 POLL_SECONDS = 0.85
 
