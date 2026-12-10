@@ -165,6 +165,8 @@ class RichMetricsTest(unittest.TestCase):
             self.assertEqual(detail['steps'][0]['label'], 'github:get_pull_request')
             self.assertEqual(detail['steps'][1]['label'], 'pytest -q')
             self.assertTrue(detail['steps'][1]['failed'])
+            self.assertEqual(detail['step_kinds']['CommandExecution'], 1)
+            self.assertEqual(detail['step_kinds']['McpToolCall'], 1)
             self.assertEqual(detail['subagents']['count'], 1)
             self.assertEqual(detail['subagents']['tokens_used'], 12400)
             self.assertEqual(detail['subagents']['items'][0]['status'], 'completed')
@@ -174,6 +176,7 @@ class RichMetricsTest(unittest.TestCase):
             self.assertEqual(detail['history']['d30']['sessions'], 3)
             self.assertEqual(len(detail['history']['d30']['top_projects']), 2)
             self.assertTrue(len(detail['history']['d30']['trend']) >= 1)
+            self.assertTrue(len(detail['history']['daily']) >= 1)
             self.assertEqual(detail['history']['all']['top_sessions'][0]['id'], parent_id)
 
 
@@ -215,7 +218,7 @@ class RichDetailsUiTest(unittest.TestCase):
                 'request_count': 3,
                 'requests': [
                     {'seq': 2, 'ts': '2026-12-10T10:00:05Z', 'model': 'gpt-5.4', 'speed': 42.5, 'duration_ms': 1400, 'cost': 0.0265, 'input': 25000, 'cached': 20000, 'output': 600, 'reasoning': 150},
-                    {'seq': 1, 'ts': '2026-12-10T10:00:01Z', 'model': 'gpt-5.4', 'speed': 39.0, 'duration_ms': 900, 'cost': 0.0165, 'input': 15000, 'cached': 12000, 'output': 400, 'reasoning': 100},
+                    {'seq': 1, 'ts': '2026-12-10T10:00:01Z', 'model': 'gpt-6-luna', 'speed': 18.2, 'duration_ms': 2100, 'cost': 0.0412, 'input': 15000, 'cached': 12000, 'output': 400, 'reasoning': 100},
                 ],
                 'models': {
                     'gpt-5.4': {'requests': 3, 'input': 50000, 'cached': 40000, 'output': 1200, 'reasoning': 300, 'cost': 0.053},
@@ -265,7 +268,22 @@ class RichDetailsUiTest(unittest.TestCase):
                     },
                     'top_models': [{'name': 'gpt-6.2-sol', 'sessions': 25, 'tokens': 1300000}],
                     'top_projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 20, 'tokens': 1100000}],
+                    'daily': [
+                        {
+                            'date': '2026-12-08', 'tokens': 310000, 'sessions': 3,
+                            'input': 300000, 'cached': 240000, 'output': 10000, 'cost': 0.42, 'cov': 310000,
+                            'models': [{'name': 'gpt-6.2-sol', 'sessions': 3, 'tokens': 310000, 'cost': 0.42}],
+                            'projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 3, 'tokens': 310000, 'cost': 0.42}],
+                        },
+                        {
+                            'date': '2026-12-10', 'tokens': 590000, 'sessions': 6,
+                            'input': 570000, 'cached': 510000, 'output': 20000, 'cost': 0.88, 'cov': 590000,
+                            'models': [{'name': 'gpt-6.2-sol', 'sessions': 6, 'tokens': 590000, 'cost': 0.88}],
+                            'projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 6, 'tokens': 590000, 'cost': 0.88}],
+                        },
+                    ],
                 },
+                'step_kinds': {'CommandExecution': 4, 'FileChange': 2},
                 'turns': [{'status': 'completed', 'duration_ms': 3200, 'ttft_ms': 1200}],
                 'turn_count': 1,
                 'steps': [
@@ -287,6 +305,9 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('codex-monitor · main', overview_text)
             self.assertIn('2 compact', overview_text)
             self.assertIn('80%', overview_text)
+            self.assertIn('Est. Cost', overview_text)
+            self.assertIn('$0.053', overview_text)
+            self.assertGreaterEqual(panel.locator('[data-ov-spark] path').count(), 2)
 
             panel.get_by_role('tab', name='Usage').click()
             usage_text = panel.inner_text()
@@ -315,6 +336,13 @@ class RichDetailsUiTest(unittest.TestCase):
             panel.get_by_role('button', name='All').click()
             self.assertIn('2.1M', panel.inner_text())
             self.assertIn('Legacy session', panel.inner_text())
+            panel.get_by_role('button', name='Custom').click()
+            panel.locator('[data-date-from]').fill('2026-12-08')
+            panel.locator('[data-date-to]').fill('2026-12-10')
+            custom_text = panel.inner_text()
+            self.assertIn('900.0k', custom_text)
+            self.assertIn('$1.30', custom_text)
+            self.assertIn('Peak 12/10 · 590.0k', custom_text)
 
             panel.get_by_role('tab', name='Steps').click()
             calls_text = panel.inner_text()
@@ -323,6 +351,12 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('25.0k / 150 / 600', calls_text)
             self.assertIn('80.0%', calls_text)
             self.assertIn('$0.026', calls_text)
+            panel.locator('[data-s-sorts]').get_by_role('button', name='Cost').click()
+            first_row_model = panel.locator('[data-request-rows] tr').first.inner_text()
+            self.assertIn('gpt-6-luna', first_row_model)
+            panel.locator('[data-s-sorts]').get_by_role('button', name='Slow').click()
+            first_slow_row = panel.locator('[data-request-rows] tr').first.inner_text()
+            self.assertIn('18.2 tok/s', first_slow_row)
             glider_tf = panel.locator('.session-tab-glider').evaluate('el => el.style.transform')
             self.assertIn('200%', glider_tf)
             panel.get_by_role('button', name='Steps (1)').click()
@@ -331,6 +365,15 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('Failed', steps_text)
             panel.get_by_role('button', name='Turns (1)').click()
             self.assertIn('3.2 s', panel.inner_text())
+            panel.get_by_role('button', name='Analytics').click()
+            analytics_text = panel.inner_text()
+            self.assertIn('Avg Speed', analytics_text)
+            self.assertIn('Fastest', analytics_text)
+            self.assertIn('Median TTFT', analytics_text)
+            self.assertIn('Avg Call Span', analytics_text)
+            self.assertIn('Step Breakdown', analytics_text)
+            self.assertIn('File Edit', analytics_text)
+            self.assertIn('exec_command', analytics_text)
             browser.close()
 
     def test_detects_new_chat_with_empty_hidden_composer_banner(self):

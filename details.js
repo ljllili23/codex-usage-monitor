@@ -114,15 +114,36 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .session-history-card em { display: block; margin-top: 2px; font-style: normal; color: var(--ct-muted); font-size: 10px; }
       .hero-head, .hero-split-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
       .hero-span { color: var(--ct-muted); font-size: 11px; font-weight: 550; }
-      .pill-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 8px;
+      .pill-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px;
         background: var(--ct-fill); border: 1px solid var(--ct-rule); }
-      .pill-switch button { margin: 0; border: 0; padding: 3px 7px; border-radius: 6px; background: transparent;
+      .pill-switch button { margin: 0; border: 0; padding: 3px 8px; border-radius: 999px; background: transparent;
         color: var(--ct-muted); font: inherit; font-size: 10.5px; font-weight: 540; cursor: pointer;
-        transition: background-color 120ms ease-out, color 120ms ease-out; }
-      .pill-switch button:hover { color: inherit; background: var(--ct-hover); }
-      .pill-switch button[aria-pressed="true"] { background: light-dark(#2563eb, #3b82f6); color: #fff; font-weight: 620; }
+        transition: background-color 180ms ease-out, color 180ms ease-out, box-shadow 180ms ease-out; }
+      .pill-switch button:hover { color: inherit; }
+      .pill-switch button[aria-pressed="true"] {
+        background: light-dark(color-mix(in srgb, #2563eb 13%, #ffffff), color-mix(in srgb, #3b82f6 24%, #1d2638));
+        color: light-dark(#1d4ed8, #93c5fd); font-weight: 620;
+        box-shadow: inset 0 0 0 1px light-dark(color-mix(in srgb, #2563eb 28%, transparent), color-mix(in srgb, #60a5fa 32%, transparent)); }
       .pill-switch.subtle button[aria-pressed="true"] { background: var(--ct-elevated); color: inherit;
-        box-shadow: light-dark(0 1px 3px rgb(0 0 0 / .12), 0 1px 2px rgb(0 0 0 / .22)); }
+        box-shadow: light-dark(0 1px 3px rgb(0 0 0 / .12), 0 1px 2px rgb(0 0 0 / .24)); }
+      .session-summary-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+      .session-summary-4 .session-stat { padding: 8px 9px; }
+      .session-summary-4 .session-stat strong { margin-top: 3px; font-size: 13px; letter-spacing: -.15px; }
+      .session-stat strong[data-stat="cost"] { color: var(--ct-context); }
+      .session-stat strong[data-stat="cache-hit"] { color: var(--ct-speed); }
+      .stat-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 5px; }
+      .stat-row strong { margin-top: 0; }
+      .ov-spark { width: 54px; height: 20px; flex-shrink: 0; overflow: visible; }
+      .date-range-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+      .date-range-bar[hidden] { display: none; }
+      .date-input { padding: 3px 7px; border-radius: 7px; border: 1px solid var(--ct-rule); background: var(--ct-fill);
+        color: inherit; font: inherit; font-size: 11px; color-scheme: light dark; }
+      .date-sep { color: var(--ct-muted); font-size: 11px; }
+      .analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+      .analytics-card { padding: 8px 10px; border-radius: 9px; background: var(--ct-fill); border: 1px solid var(--ct-rule); }
+      .analytics-card span { display: block; color: var(--ct-muted); font-size: 10px; }
+      .analytics-card strong { display: block; margin-top: 3px; font-size: 14px; font-weight: 660; }
+      .analytics-sub-head { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: var(--ct-muted); }
       .hero-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
       .hero-kpi-lbl { display: flex; align-items: center; gap: 5px; color: var(--ct-muted); font-size: 10.5px; }
       .hero-kpi-lbl i { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; }
@@ -196,11 +217,12 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       </div>
       <div class="session-page" id="ct-page-overview" role="tabpanel" aria-labelledby="ct-tab-overview">
         <div class="session-summary">
-          <div class="session-stat"><span>${t('最近生成', 'Latest speed')}</span><strong data-stat="speed">—</strong></div>
+          <div class="session-stat"><span>${t('最近生成', 'Latest speed')}</span><div class="stat-row"><strong data-stat="speed">—</strong><svg class="ov-spark" viewBox="0 0 54 20" data-ov-spark aria-hidden="true"></svg></div></div>
           <div class="session-stat"><span>${t('首 token 延迟', 'Time to first token')}</span><strong data-stat="ttft">—</strong></div>
           <div class="session-stat"><span>${t('平均生成速度', 'Average speed')}</span><strong data-stat="average">—</strong></div>
         </div>
-        <div class="session-summary session-summary-sub">
+        <div class="session-summary-4">
+          <div class="session-stat"><span>${t('估算费用', 'Est. Cost')}</span><strong data-stat="cost">—</strong></div>
           <div class="session-stat"><span>${t('模型请求', 'Model calls')}</span><strong data-stat="requests">—</strong></div>
           <div class="session-stat"><span>${t('缓存命中率', 'Cache hit')}</span><strong data-stat="cache-hit">—</strong></div>
           <div class="session-stat"><span>${t('子代理', 'Subagents')}</span><strong data-stat="subagents">—</strong></div>
@@ -224,6 +246,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
           <div class="hero-head">
             <span class="hero-span" data-usage-span>—</span>
             <div class="pill-switch" role="group" aria-label="${t('统计范围', 'Usage scope')}" data-usage-ranges></div>
+          </div>
+          <div class="date-range-bar" data-date-bar hidden>
+            <input class="date-input" type="date" data-date-from aria-label="${t('开始日期', 'Start date')}">
+            <span class="date-sep">~</span>
+            <input class="date-input" type="date" data-date-to aria-label="${t('结束日期', 'End date')}">
           </div>
           <div class="hero-kpis">
             <div><div class="hero-kpi-lbl">${t('总 Token', 'Total Tokens')}</div><div class="hero-kpi-val"><span data-u-total>—</span><small data-u-count></small></div></div>
@@ -275,7 +302,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         <section class="session-section">
           <div class="hero-head" data-s-seg-head>
             <div class="pill-switch subtle" role="group" aria-label="${t('步骤视图', 'Steps view')}" data-s-dims></div>
-            <span class="session-note" data-s-count></span>
+            <div style="display:flex;align-items:center;gap:6px">
+              <div class="pill-switch subtle" role="group" aria-label="${t('调用排序', 'Sort calls')}" data-s-sorts hidden></div>
+              <span class="session-note" data-s-count></span>
+            </div>
           </div>
           <div class="session-step-scroll tall" data-s-pane-calls hidden>
             <table class="session-table calls-table"><thead><tr><th scope="col">#</th><th scope="col">${t('模型', 'Model')}</th><th scope="col">${t('速度', 'Speed')}</th><th scope="col">${t('上下文 / 思考 / 回复', 'Ctx / Think / Reply')}</th><th scope="col">${t('缓存', 'Cache')}</th><th scope="col">${t('费用', 'Cost')}</th></tr></thead><tbody data-request-rows></tbody></table>
@@ -285,6 +315,13 @@ function createSessionDetails(shadow, trigger, isZh = false) {
           </div>
           <div class="session-step-scroll tall" data-s-pane-turns hidden>
             <table class="session-table"><thead><tr><th scope="col">${t('状态', 'Status')}</th><th scope="col">${t('耗时', 'Duration')}</th><th scope="col">${t('首 token', 'TTFT')}</th></tr></thead><tbody data-turn-rows></tbody></table>
+          </div>
+          <div data-s-pane-analytics hidden>
+            <div class="analytics-grid" data-s-analytics-kpis></div>
+            <div class="analytics-sub-head" data-s-mix-head hidden>${t('步骤类型分布', 'Step Breakdown')}</div>
+            <div class="session-bars" data-s-mix-bars></div>
+            <div class="analytics-sub-head" data-s-tools-head hidden>${t('工具调用频次', 'Top Tools')}</div>
+            <div class="session-tools" data-s-tools-chips></div>
           </div>
         </section>
       </div>
@@ -313,10 +350,13 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   let readings = {};
   let activeTab = 0;
   let usageScope = 'session';
+  let customFrom = '';
+  let customTo = '';
   let sessionDim = 'tokens';
   let historyDim = 'models';
   let historySort = 'tokens';
   let stepsDim = null;
+  let callsSort = 'latest';
   let lastThread = null;
   let invoker = trigger;
   const query = selector => panel.querySelector(selector);
@@ -526,6 +566,115 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     return a === b ? a : `${a} ~ ${b}`;
   }
 
+  function parseYmd(str) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(str || '')) return null;
+    const [y, m, d] = str.split('-').map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  function buildCustomBucket(dailyList, fromStr, toStr) {
+    const empty = { sessions: 0, tokens: 0, start_ts: null, end_ts: null, breakdown: null, trend_kind: 'daily', trend: [], peak: null, top_models: [], top_projects: [], top_sessions: [] };
+    const startDt = parseYmd(fromStr);
+    const endDt = parseYmd(toStr);
+    if (!startDt || !endDt) return empty;
+    const [aDt, bDt] = startDt <= endDt ? [startDt, endDt] : [endDt, startDt];
+    const [aStr, bStr] = startDt <= endDt ? [fromStr, toStr] : [toStr, fromStr];
+    const byDate = new Map((Array.isArray(dailyList) ? dailyList : []).map(d => [d.date, d]));
+    let tokens = 0, sessions = 0, input = 0, cached = 0, output = 0, cost = 0, cov = 0, hasCost = false;
+    const modelsMap = new Map();
+    const projectsMap = new Map();
+    const mergeEntries = (dest, list, keyFn) => {
+      for (const item of list ?? []) {
+        const key = keyFn(item);
+        if (!key) continue;
+        const prev = dest.get(key) ?? { ...item, sessions: 0, tokens: 0, cost: null };
+        prev.sessions += item.sessions ?? 0;
+        prev.tokens += item.tokens ?? 0;
+        if (Number.isFinite(item.cost)) prev.cost = +((prev.cost ?? 0) + item.cost).toFixed(4);
+        dest.set(key, prev);
+      }
+    };
+    const accumulateDay = rec => {
+      if (!rec) return;
+      tokens += rec.tokens ?? 0;
+      sessions += rec.sessions ?? 0;
+      input += rec.input ?? 0;
+      cached += rec.cached ?? 0;
+      output += rec.output ?? 0;
+      cov += rec.cov ?? 0;
+      if (Number.isFinite(rec.cost)) { cost += rec.cost; hasCost = true; }
+      mergeEntries(modelsMap, rec.models, m => m.name);
+      mergeEntries(projectsMap, rec.projects, p => p.path || p.name);
+    };
+    const trend = [];
+    const spanDays = Math.round((bDt - aDt) / 86400000) + 1;
+    const cursor = new Date(aDt.getTime());
+    for (let step = 0; step < Math.min(spanDays, 400); step += 1) {
+      const ymd = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`;
+      const rec = byDate.get(ymd);
+      accumulateDay(rec);
+      trend.push({ label: `${cursor.getMonth() + 1}/${cursor.getDate()}`, tokens: rec?.tokens ?? 0, sessions: rec?.sessions ?? 0 });
+      cursor.setDate(cursor.getDate() + 1);
+    }
+    if (spanDays > 400) {
+      for (const rec of byDate.values()) {
+        if (rec.date >= aStr && rec.date <= bStr) accumulateDay(rec);
+      }
+    }
+    const peak = trend.reduce((best, p) => (p.tokens > 0 && (!best || p.tokens > best.tokens) ? p : best), null);
+    return {
+      sessions, tokens,
+      start_ts: Math.floor(aDt.getTime() / 1000),
+      end_ts: Math.floor(bDt.getTime() / 1000) + 86399,
+      breakdown: cov > 0 ? { input, cached, output, cost: hasCost ? +cost.toFixed(4) : null, coverage: tokens > 0 ? Math.min(1, cov / tokens) : 0 } : null,
+      trend_kind: 'daily', trend, peak,
+      top_models: [...modelsMap.values()].sort((x, y) => y.tokens - x.tokens).slice(0, 6),
+      top_projects: [...projectsMap.values()].sort((x, y) => y.tokens - x.tokens).slice(0, 6),
+      top_sessions: [],
+    };
+  }
+
+  function fillToolChips(container, entries) {
+    container.replaceChildren(...entries.slice(0, 18).map(([name, count]) => {
+      const chip = document.createElement('span');
+      chip.className = 'session-tool-chip';
+      chip.title = `${name}: ${count}`;
+      const label = document.createElement('span');
+      label.textContent = name;
+      const num = document.createElement('b');
+      num.textContent = number(count);
+      chip.append(label, num);
+      return chip;
+    }));
+  }
+
+  function paintSparkline(samples) {
+    const svg = query('[data-ov-spark]');
+    const pts = Array.isArray(samples) ? samples.filter(Number.isFinite) : [];
+    if (pts.length < 2) {
+      svg.hidden = true;
+      svg.replaceChildren();
+      return;
+    }
+    svg.hidden = false;
+    const W = 54, H = 20, pad = 2;
+    const min = Math.min(...pts);
+    const max = Math.max(...pts);
+    const span = Math.max(1e-6, max - min);
+    const coords = pts.map((v, i) => ({
+      x: +(pad + (i * (W - pad * 2)) / (pts.length - 1)).toFixed(1),
+      y: +(H - pad - ((v - min) / span) * (H - pad * 2)).toFixed(1),
+    }));
+    const dLine = coords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x},${p.y}`).join(' ');
+    const areaD = `${dLine} L ${coords[coords.length - 1].x},${H} L ${coords[0].x},${H} Z`;
+    const last = coords[coords.length - 1];
+    svg.replaceChildren(
+      svgEl('path', { d: areaD, fill: 'var(--ct-speed)', 'fill-opacity': '0.16' }),
+      svgEl('path', { d: dLine, fill: 'none', stroke: 'var(--ct-speed)', 'stroke-width': 1.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+      svgEl('circle', { cx: last.x, cy: last.y, r: 2, fill: 'var(--ct-speed)' }),
+    );
+  }
+
   function paintTrendSvg(pts, kindLabel, tagText, peak, countUnit) {
     const section = query('[data-usage-trend-section]');
     section.hidden = !pts || pts.length < 2;
@@ -714,6 +863,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         ['d14', t('14天', '14d')],
         ['d30', t('30天', '30d')],
         ['all', t('全部', 'All')],
+        ['custom', t('自定义', 'Custom')],
       );
     }
     query('[data-usage-ranges]').replaceChildren(...ranges.map(([key, label]) => {
@@ -735,7 +885,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const toolPane = query('[data-tool-chips]');
     const barsPane = query('[data-u-bars]');
 
+    const dateBar = query('[data-date-bar]');
     if (usageScope === 'session') {
+      dateBar.hidden = true;
       const totals = detail.totals;
       const hasTotals = Boolean(totals && Number.isFinite(totals.input));
       const hasHero = hasTotals || Boolean(history);
@@ -830,23 +982,28 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         compact(item.tokens),
       ]), t('暂无子代理详情', 'No subagent details'));
 
-      toolPane.replaceChildren(...toolEntries.slice(0, 18).map(([name, count]) => {
-        const chip = document.createElement('span');
-        chip.className = 'session-tool-chip';
-        chip.title = `${name}: ${count}`;
-        const label = document.createElement('span');
-        label.textContent = name;
-        const num = document.createElement('b');
-        num.textContent = number(count);
-        chip.append(label, num);
-        return chip;
-      }));
+      fillToolChips(toolPane, toolEntries);
       return;
     }
 
-    // Cross-session range view (Today / 24h / 7d / 14d / 30d / All)
+    // Cross-session range view (Today / 24h / 7d / 14d / 30d / All / Custom)
     query('[data-usage-hero]').hidden = false;
-    const active = history[usageScope] ?? history.d30 ?? history.all ?? { sessions: 0, tokens: 0 };
+    dateBar.hidden = usageScope !== 'custom';
+    let active;
+    if (usageScope === 'custom') {
+      const daily = Array.isArray(history.daily) ? history.daily : [];
+      const fromInput = query('[data-date-from]');
+      const toInput = query('[data-date-to]');
+      const nowDt = new Date();
+      const todayYmd = `${nowDt.getFullYear()}-${String(nowDt.getMonth() + 1).padStart(2, '0')}-${String(nowDt.getDate()).padStart(2, '0')}`;
+      if (!customTo) customTo = daily.length ? daily[daily.length - 1].date : todayYmd;
+      if (!customFrom) customFrom = daily.length ? daily[Math.max(0, daily.length - 7)].date : customTo;
+      if (fromInput.value !== customFrom) fromInput.value = customFrom;
+      if (toInput.value !== customTo) toInput.value = customTo;
+      active = buildCustomBucket(daily, customFrom, customTo);
+    } else {
+      active = history[usageScope] ?? history.d30 ?? history.all ?? { sessions: 0, tokens: 0 };
+    }
     const rangeLabel = (ranges.find(([k]) => k === usageScope) ?? ranges[1])[1];
     text('[data-usage-span]', formatSpan(active.start_ts, active.end_ts));
     text('[data-u-total]', compact(active.tokens));
@@ -925,9 +1082,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     text('[data-tab-steps-count]', totalTabCount ? `(${number(totalTabCount)})` : '');
     if (activeTab === 0) {
       text('[data-stat="speed"]', speed(readings.speed));
+      paintSparkline(readings.speed_history);
       text('[data-stat="ttft"]', Number.isFinite(readings.ttft_ms) ? `${(readings.ttft_ms / 1000).toFixed(1)} s` : '—');
       text('[data-stat="average"]', speed(detail.avg_speed));
       const hasTotals = Boolean(detail.totals || detail.latest);
+      text('[data-stat="cost"]', Number.isFinite(detail.cost) ? usd(detail.cost) : (hasTotals ? '$0.00' : '—'));
       text('[data-stat="requests"]', detail.request_count ? number(detail.request_count) : (hasTotals ? '0' : '—'));
       const hitSrc = (detail.totals?.input ?? 0) > 0 ? detail.totals : ((detail.context?.input ?? 0) > 0 ? detail.context : null);
       text('[data-stat="cache-hit"]', hitSrc && Number.isFinite(hitSrc.cached) ? `${Math.round((100 * hitSrc.cached) / hitSrc.input)}%` : '—');
@@ -951,6 +1110,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         ['calls', t(`模型调用 (${number(totalCalls)})`, `Calls (${number(totalCalls)})`), totalCalls],
         ['steps', t(`步骤明细 (${number(totalSteps)})`, `Steps (${number(totalSteps)})`), totalSteps],
         ['turns', t(`轮次 (${number(totalTurns)})`, `Turns (${number(totalTurns)})`), totalTurns],
+        ['analytics', t('分析', 'Analytics'), 0],
       ];
       const activeDim = stepsDim ?? (reqs.length > 0 ? 'calls' : 'steps');
       query('[data-s-dims]').replaceChildren(...dims.map(([k, lbl]) => {
@@ -969,20 +1129,51 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       query('[data-s-pane-calls]').hidden = activeDim !== 'calls';
       query('[data-s-pane-steps]').hidden = activeDim !== 'steps';
       query('[data-s-pane-turns]').hidden = activeDim !== 'turns';
+      query('[data-s-pane-analytics]').hidden = activeDim !== 'analytics';
+
+      const sortsPane = query('[data-s-sorts]');
+      const showCallSorts = activeDim === 'calls' && reqs.length > 1;
+      sortsPane.hidden = !showCallSorts;
+      if (showCallSorts) {
+        const sortOpts = [['latest', t('最新', 'Latest')], ['cost', t('费用', 'Cost')], ['slow', t('最慢', 'Slow')]];
+        sortsPane.replaceChildren(...sortOpts.map(([k, lbl]) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = lbl;
+          btn.setAttribute('aria-pressed', String(callsSort === k));
+          btn.addEventListener('click', () => {
+            if (callsSort === k) return;
+            callsSort = k;
+            render();
+          });
+          return btn;
+        }));
+      }
 
       if (activeDim === 'calls') {
         text('[data-s-count]', totalCalls ? t(`近 ${reqs.length} / ${number(totalCalls)} 次`, `${reqs.length} of ${number(totalCalls)}`) : '');
       } else if (activeDim === 'steps') {
         text('[data-s-count]', detail.step_count ? t(`共 ${number(detail.step_count)} 条`, `${number(detail.step_count)} steps`) : '');
-      } else {
+      } else if (activeDim === 'turns') {
         text('[data-s-count]', detail.turn_count ? t(`共 ${number(detail.turn_count)} 轮`, `${number(detail.turn_count)} turns`) : '');
+      } else {
+        text('[data-s-count]', totalCalls || totalSteps ? t(`${number(totalCalls)} 调用 · ${number(totalSteps)} 步`, `${number(totalCalls)} calls · ${number(totalSteps)} steps`) : '');
       }
 
+      const sortedReqs = callsSort === 'cost'
+        ? [...reqs].sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1))
+        : callsSort === 'slow'
+          ? [...reqs].sort((a, b) => {
+            const diff = (a.speed ?? Infinity) - (b.speed ?? Infinity);
+            return diff !== 0 ? diff : (b.duration_ms ?? -1) - (a.duration_ms ?? -1);
+          })
+          : reqs;
+
       const reqTbody = query('[data-request-rows]');
-      if (!reqs.length) {
+      if (!sortedReqs.length) {
         fillRows('[data-request-rows]', [], t('暂无模型调用记录', 'No model calls recorded'), 6);
       } else {
-        reqTbody.replaceChildren(...reqs.map((req, idx) => {
+        reqTbody.replaceChildren(...sortedReqs.map((req, idx) => {
           const tr = document.createElement('tr');
           const cSeq = document.createElement('td');
           cSeq.className = 'col-seq';
@@ -1017,6 +1208,69 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       }
       fillRows('[data-step-rows]', steps.map(step => [stepTitle(step), duration(step.duration_ms), number(step.tokens)]), t('暂无步骤记录', 'No steps recorded'));
       fillRows('[data-turn-rows]', turns.map(turn => [turn.status === 'aborted' ? t('中止', 'Aborted') : t('完成', 'Done'), duration(turn.duration_ms), duration(turn.ttft_ms)]), t('暂无轮次记录', 'No turns recorded'));
+
+      if (activeDim === 'analytics') {
+        const speeds = [...reqs.map(r => r.speed), ...(readings.speed_history ?? [])].filter(Number.isFinite);
+        const fastest = speeds.length ? Math.max(...speeds) : null;
+        const ttfts = turns.map(turn => turn.ttft_ms).filter(Number.isFinite).sort((a, b) => a - b);
+        const medianTtft = ttfts.length
+          ? (ttfts.length % 2 ? ttfts[(ttfts.length - 1) >> 1] : (ttfts[ttfts.length / 2 - 1] + ttfts[ttfts.length / 2]) / 2)
+          : readings.ttft_ms;
+        const spans = reqs.map(r => r.duration_ms).filter(Number.isFinite);
+        const fallbackSpans = spans.length ? spans : turns.map(turn => turn.duration_ms).filter(Number.isFinite);
+        const avgSpan = fallbackSpans.length ? fallbackSpans.reduce((a, b) => a + b, 0) / fallbackSpans.length : null;
+        const cards = [
+          [t('平均速度', 'Avg Speed'), speed(detail.avg_speed)],
+          [t('最快峰值', 'Fastest'), speed(fastest)],
+          [t('中位首字延迟', 'Median TTFT'), duration(medianTtft)],
+          [t('单次平均耗时', 'Avg Call Span'), duration(avgSpan)],
+        ];
+        query('[data-s-analytics-kpis]').replaceChildren(...cards.map(([lbl, val]) => {
+          const card = document.createElement('div');
+          card.className = 'analytics-card';
+          const sp = document.createElement('span');
+          sp.textContent = lbl;
+          const st = document.createElement('strong');
+          st.textContent = val;
+          card.append(sp, st);
+          return card;
+        }));
+        const kindsObj = detail.step_kinds && Object.keys(detail.step_kinds).length
+          ? detail.step_kinds
+          : steps.reduce((acc, s) => { acc[s.kind] = (acc[s.kind] || 0) + 1; return acc; }, {});
+        const kindEntries = Object.entries(kindsObj).sort((a, b) => b[1] - a[1]);
+        const kindTotal = Math.max(1, kindEntries.reduce((acc, [, c]) => acc + c, 0));
+        const kindMax = Math.max(1, ...kindEntries.map(([, c]) => c));
+        query('[data-s-mix-head]').hidden = kindEntries.length === 0;
+        query('[data-s-mix-bars]').hidden = kindEntries.length === 0;
+        query('[data-s-mix-bars]').replaceChildren(...kindEntries.map(([kind, cnt]) => {
+          const row = document.createElement('div');
+          const head = document.createElement('div');
+          head.className = 'session-bar-head';
+          const name = document.createElement('span');
+          name.className = 'session-bar-name';
+          name.textContent = Object.hasOwn(stepNames, kind) ? stepNames[kind] : t('其他步骤', 'Other');
+          const val = document.createElement('span');
+          val.className = 'session-bar-val';
+          const pctEl = document.createElement('span');
+          pctEl.className = 'seg-pct';
+          pctEl.textContent = `${((100 * cnt) / kindTotal).toFixed(1)}%`;
+          val.append(pctEl, document.createTextNode(t(`${number(cnt)} 次`, `${number(cnt)}`)));
+          head.append(name, val);
+          const track = document.createElement('div');
+          track.className = 'session-bar-track';
+          track.setAttribute('aria-hidden', 'true');
+          const fill = document.createElement('i');
+          fill.style.width = `${Math.min(100, Math.round((100 * cnt) / kindMax))}%`;
+          track.append(fill);
+          row.append(head, track);
+          return row;
+        }));
+        const toolEntries = Object.entries(detail.tools ?? {}).sort((a, b) => b[1] - a[1]);
+        query('[data-s-tools-head]').hidden = toolEntries.length === 0;
+        query('[data-s-tools-chips]').hidden = toolEntries.length === 0;
+        fillToolChips(query('[data-s-tools-chips]'), toolEntries);
+      }
     }
   }
 
@@ -1074,6 +1328,14 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     });
   });
   query('.session-close').addEventListener('click', () => close(true));
+  query('[data-date-from]').addEventListener('change', event => {
+    customFrom = event.target.value;
+    if (usageScope === 'custom') paintUsage(readings.detail ?? {});
+  });
+  query('[data-date-to]').addEventListener('change', event => {
+    customTo = event.target.value;
+    if (usageScope === 'custom') paintUsage(readings.detail ?? {});
+  });
 
   return {
     open, close, isOpen, position,

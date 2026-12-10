@@ -96,7 +96,7 @@ class SessionMetrics:
                            "latest": None, "totals": None, "rate_limits": None,
                            "meta": {"model": None, "effort": None, "cwd": None,
                                     "sandbox": None, "approval": None, "git_branch": None, "compactions": 0},
-                           "cost": None, "request_count": 0, "requests": [], "models": {}, "tools": {},
+                           "cost": None, "request_count": 0, "requests": [], "models": {}, "tools": {}, "step_kinds": {},
                            "subagents": {"count": 0, "tokens_used": 0, "items": []},
                            "history": None,
                            "steps": [], "step_count": 0, "turn_count": 0, "turns": []}}
@@ -348,6 +348,51 @@ class SessionMetrics:
                     }
 
                 history = {key: _build_bucket(cutoff, mode) for key, cutoff, mode in windows}
+                daily_map = {}
+                for tid, title, model, cwd, tok, upd, rp in parsed_rows:
+                    if upd <= 0:
+                        continue
+                    dstr = datetime.fromtimestamp(upd).strftime("%Y-%m-%d")
+                    db = daily_map.setdefault(dstr, {
+                        "date": dstr, "tokens": 0, "sessions": 0,
+                        "input": 0, "cached": 0, "output": 0, "cost": 0.0, "has_cost": False, "cov": 0,
+                        "models": {}, "projects": {},
+                    })
+                    db["tokens"] += tok
+                    db["sessions"] += 1
+                    mb = db["models"].setdefault(model, {"name": model, "sessions": 0, "tokens": 0, "cost": None})
+                    mb["sessions"] += 1
+                    mb["tokens"] += tok
+                    pb = None
+                    if cwd:
+                        pb = db["projects"].setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0, "cost": None})
+                        pb["sessions"] += 1
+                        pb["tokens"] += tok
+                    if rp and tok > 0:
+                        tu = self._read_rollout_tail(rp)
+                        if tu:
+                            db["input"] += tu["input"]
+                            db["cached"] += tu["cached"]
+                            db["output"] += tu["output"]
+                            db["cov"] += tok
+                            scost = _estimate_cost(model, tu["input"], tu["cached"], tu["output"])
+                            if scost is not None:
+                                db["cost"] += scost
+                                db["has_cost"] = True
+                                mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
+                                if pb is not None:
+                                    pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
+                daily_list = []
+                for dstr in sorted(daily_map):
+                    db = daily_map[dstr]
+                    daily_list.append({
+                        "date": db["date"], "tokens": db["tokens"], "sessions": db["sessions"],
+                        "input": db["input"], "cached": db["cached"], "output": db["output"],
+                        "cost": round(db["cost"], 4) if db["has_cost"] else None, "cov": db["cov"],
+                        "models": sorted(db["models"].values(), key=lambda x: x["tokens"], reverse=True)[:5],
+                        "projects": sorted(db["projects"].values(), key=lambda x: x["tokens"], reverse=True)[:5],
+                    })
+                history["daily"] = daily_list[-365:]
                 history["top_models"] = history["d30"]["top_models"]
                 history["top_projects"] = history["d30"]["top_projects"]
             except sqlite3.Error:
@@ -583,6 +628,9 @@ class SessionMetrics:
             end = payload.get("completed_at_ms", item.get("completed_at_ms"))
             duration = end - start if _number(start) and _number(end) and end >= start else None
             detail["step_count"] += 1
+            kinds = detail["step_kinds"]
+            if item["type"] in kinds or len(kinds) < 32:
+                kinds[item["type"]] = kinds.get(item["type"], 0) + 1
             step_entry = {"kind": item["type"], "duration_ms": duration,
                           "tokens": count if _number(count) and count >= 0 else None}
             label = None
