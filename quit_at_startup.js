@@ -4,16 +4,17 @@ ObjC.import('CoreGraphics');
 function run([pid, path, observedAt]) {
     const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid));
     if (app.isNil() || ObjC.unwrap(app.bundleURL?.path) !== path) {
-        return 'skip';
+        return 'gone';
     }
 
     const elapsed = (Date.now() - Number(observedAt)) / 1000;
-    if (elapsed < 0 || elapsed > 8) return 'skip';
-    // Key presses, mouse buttons and scrolls can mean work in the just-opened app.
-    const input = [1, 2, 3, 4, 10, 11, 12, 22, 25, 26];
-    if (input.some(type => $.CGEventSourceSecondsSinceLastEventType(0, type) < elapsed)) {
-        return 'skip';
+    if (elapsed < 0) return 'gone';
+    // Ignore releases from the Dock click and modifier changes during startup.
+    const input = [1, 3, 10, 22, 25]; // Mouse down, key down and wheel events.
+    if (input.some(type => $.CGEventSourceSecondsSinceLastEventType(0, type) < elapsed - 0.5)) {
+        return 'input';
     }
-    if (!app.active || !app.finishedLaunching) return 'wait';
-    return app.terminate ? 'sent' : 'skip';
+    if (!app.finishedLaunching) return 'starting';
+    if (!app.active) return 'background';
+    return app.terminate ? 'sent' : 'declined';
 }

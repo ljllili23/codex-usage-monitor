@@ -10,9 +10,17 @@ from monitor import APP, STATE_DIR, chatgpt_pids, debug_ports, launch, running_d
 
 
 STARTUP_GRACE = 2.0
-STARTUP_WINDOW = 7.0
+STARTUP_WINDOW = 18.0
 QUIT_TIMEOUT = 6.0
 POLL = 1.0
+REOPEN_STATUS = {
+    'session': '检测到近期 Codex 会话活动，跳过重开。',
+    'input': '检测到键盘或鼠标操作，跳过重开。',
+    'gone': '原 ChatGPT 窗口已退出。',
+    'declined': 'ChatGPT 未接受正常退出请求。',
+    'starting': 'ChatGPT 在启动等待时间内未就绪。',
+    'background': 'ChatGPT 在启动等待时间内未进入前台。',
+}
 
 
 def recent_activity(sessions, cutoff):
@@ -36,7 +44,7 @@ def recent_activity(sessions, cutoff):
 
 def request_quit(pid, observed_at, sessions):
     if recent_activity(sessions, observed_at - 10):
-        return 'skip'
+        return 'session'
     result = subprocess.run([
         '/usr/bin/osascript', '-l', 'JavaScript', str(Path(__file__).with_name('quit_at_startup.js')),
         pid, str(APP), str(int(observed_at * 1000)),
@@ -49,9 +57,13 @@ def reopen_after_quit(pids):
     while time.monotonic() < deadline:
         remaining = chatgpt_pids()
         if not remaining:
-            launch()
-            print('ChatGPT 已使用本机调试端口重新打开。', flush=True)
-            return True
+            # Leave a short gap for the old app to unregister from Launch Services.
+            time.sleep(0.5)
+            if not chatgpt_pids():
+                launch()
+                print('ChatGPT 已使用本机调试端口重新打开。', flush=True)
+                return True
+            return False
         if remaining != pids:
             return False
         time.sleep(0.25)
@@ -80,6 +92,7 @@ def supervise():
     sessions = home / 'sessions'
     known_pids = chatgpt_pids()
     observed_at = None
+    pending = None
     worker = None
     attach_after = suppress_reopen_until = 0
     print('监控已就绪，将等待通过原图标打开 ChatGPT。', flush=True)
@@ -93,23 +106,32 @@ def supervise():
             if pids != known_pids:
                 known_pids = pids
                 observed_at = time.time() if len(pids) == 1 and now >= suppress_reopen_until else None
+                pending = None
                 attach_after = 0
+                if observed_at is not None:
+                    print('检测到新启动的 ChatGPT。', flush=True)
             if not pids:
                 continue
 
             age = time.time() - observed_at if observed_at is not None else None
-            if age is not None and STARTUP_GRACE <= age < STARTUP_WINDOW:
+            if age is not None and age >= STARTUP_WINDOW:
+                print(REOPEN_STATUS.get(pending, 'ChatGPT 已超过启动等待时间。'), flush=True)
+                observed_at = None
+            elif age is not None and age >= STARTUP_GRACE:
                 started = observed_at
                 observed_at = None
                 # A debug launch might not be listening yet. Leave it to initialize.
                 if not debug_ports(pids):
                     decision = request_quit(next(iter(pids)), started, sessions)
-                    if decision == 'wait':
+                    if decision in ('starting', 'background'):
                         observed_at = started
-                    if decision == 'sent':
+                        pending = decision
+                    elif decision == 'sent':
                         suppress_reopen_until = now + QUIT_TIMEOUT + STARTUP_WINDOW
                         if reopen_after_quit(pids):
                             continue
+                    else:
+                        print(REOPEN_STATUS.get(decision, 'ChatGPT 启动检查返回未知状态。'), flush=True)
 
             if worker is None and now >= attach_after:
                 attach_after = now + 3

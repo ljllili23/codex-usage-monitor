@@ -16,7 +16,7 @@ class AutostartTest(unittest.TestCase):
             archived_date.mkdir(parents=True)
             (archived_date / 'rollout-example.jsonl').touch()
             with patch('autostart.subprocess.run') as run:
-                self.assertEqual(autostart.request_quit('41', time.time(), sessions), 'skip')
+                self.assertEqual(autostart.request_quit('41', time.time(), sessions), 'session')
             run.assert_not_called()
 
     def test_quit_must_complete_before_reopening(self):
@@ -28,6 +28,7 @@ class AutostartTest(unittest.TestCase):
             self.assertFalse(autostart.reopen_after_quit({'41'}))
             launch.assert_not_called()
         with (patch('autostart.chatgpt_pids', return_value=set()),
+              patch('autostart.time.sleep'),
               patch('autostart.launch') as launch):
             self.assertTrue(autostart.reopen_after_quit({'41'}))
             launch.assert_called_once_with()
@@ -43,17 +44,17 @@ class AutostartTest(unittest.TestCase):
             request.assert_not_called()
             launch.assert_not_called()
 
-    def test_new_ordinary_launch_only_reopens_once(self):
-        with (patch('autostart.chatgpt_pids', side_effect=[set(), {'41'}, {'41'}, {'42'}, set()]),
-              patch('autostart.time.sleep', side_effect=[None, None, None, None, KeyboardInterrupt]),
-              patch('autostart.time.monotonic', side_effect=[10, 13, 14, 15]),
-              patch('autostart.time.time', side_effect=[100, 100, 103]),
+    def test_slow_ordinary_launch_only_reopens_once(self):
+        with (patch('autostart.chatgpt_pids', side_effect=[set(), {'41'}, {'41'}, {'41'}, {'42'}, set()]),
+              patch('autostart.time.sleep', side_effect=[None, None, None, None, None, KeyboardInterrupt]),
+              patch('autostart.time.monotonic', side_effect=[10, 13, 19, 20, 21]),
+              patch('autostart.time.time', side_effect=[100, 100, 103, 109]),
               patch('autostart.worker_running', return_value=True),
               patch('autostart.debug_ports', return_value=set()),
-              patch('autostart.request_quit', return_value='sent') as request,
+              patch('autostart.request_quit', side_effect=['starting', 'sent']) as request,
               patch('autostart.reopen_after_quit', return_value=True) as reopen):
             with self.assertRaises(KeyboardInterrupt):
                 autostart.supervise()
-            request.assert_called_once_with('41', 100, Path(autostart.os.environ.get('CODEX_HOME') or
-                                                            Path.home() / '.codex').expanduser() / 'sessions')
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual([call.args[:2] for call in request.call_args_list], [('41', 100), ('41', 100)])
             reopen.assert_called_once_with({'41'})
