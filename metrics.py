@@ -428,15 +428,22 @@ class SessionMetrics:
                 meta["model"] = model_name
             if usage:
                 detail["request_count"] += 1
+                anchor = state.get("req_anchor_ts")
+                dur_ms = int(round((timestamp - anchor) * 1000)) if _number(timestamp) and _number(anchor) and timestamp >= anchor else None
+                if _number(timestamp):
+                    state["req_anchor_ts"] = timestamp
                 detail["requests"].insert(0, {
+                    "seq": detail["request_count"],
                     "ts": timestamp,
                     "model": model_name,
+                    "duration_ms": dur_ms,
+                    "speed": None,
                     "input": usage.get("input"),
                     "cached": usage.get("cached"),
                     "output": usage.get("output"),
                     "reasoning": usage.get("reasoning"),
                 })
-                del detail["requests"][20:]
+                del detail["requests"][50:]
                 bucket = detail["models"].setdefault(model_name, {"requests": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0})
                 bucket["requests"] += 1
                 for k in ("input", "cached", "output", "reasoning"):
@@ -452,12 +459,16 @@ class SessionMetrics:
                     tools = detail["tools"]
                     if full in tools or len(tools) < 64:
                         tools[full] = tools.get(full, 0) + 1
+            elif payload.get("type") == "function_call_output" and _number(timestamp):
+                state["req_anchor_ts"] = timestamp
             return
         if kind != "event_msg":
             return
         event = payload.get("type")
         if event == "task_started":
             state["turn_start"] = timestamp
+            if _number(timestamp):
+                state["req_anchor_ts"] = timestamp
         elif event == "token_count":
             limits = payload.get("rate_limits")
             if isinstance(limits, dict) and limits.get("limit_id") in (None, "codex", "default"):
@@ -548,6 +559,8 @@ class SessionMetrics:
                 detail["speed_samples"] += 1
                 detail["avg_speed"] = state["speed_tokens"] * 1000.0 / state["speed_duration"]
                 metrics["speed"] = speed
+                if detail["requests"] and detail["requests"][0].get("speed") is None:
+                    detail["requests"][0]["speed"] = round(speed, 1)
                 history = metrics["speed_history"]
                 history.append(speed)
                 del history[:-_HISTORY_LIMIT]

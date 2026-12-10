@@ -2,11 +2,13 @@
 
 [简体中文](README.zh-CN.md) · [Download the macOS package](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
 
-A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick card preview. Click any metric or the chevron to open **Overview**, **Usage**, **Steps**, and **History**. The interface switches automatically between **English** and **Simplified Chinese** based on the macOS system language.
+A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick card preview. Click any metric or the chevron to open **Overview**, **Usage**, and **Steps**. Automatically adapts to macOS **Light / Dark mode** and **English / Simplified Chinese** system locale.
 
 ![Preview of Codex Usage Monitor Overview](docs/preview-overview.png)
 
-![Preview of Usage, Steps, and History tabs](docs/preview-tabs.png)
+![Preview of Usage (Session & Range) and Steps tabs](docs/preview-tabs.png)
+
+![Light theme preview](docs/preview-light.png)
 
 ## What it shows
 
@@ -14,9 +16,8 @@ The monitor reads local Codex rollout records and SQLite session metadata (`~/.c
 
 - **Session header badges**: active model & reasoning effort, workspace folder & git branch, compaction count, and approval/sandbox policy.
 - **Overview**: generation speed, time to first token (TTFT), weighted average speed, model call count, cache hit rate, subagent summary, context window cache split, and recorded account quota windows.
-- **Usage**: Antigravity-style session hero summary (`Total Tokens`, `Reasoning`, `Cache Hit Rate`, color-keyed `New Input` / `Cache Read` / `Output` stacked bar), latest/session token table, per-model call and token table, spawned subagents with status & token usage, and top called tools.
-- **Steps**: recent turns with duration & TTFT, recent model calls (`token_usage_record`), and recent steps with target commands/MCP tools and failed markers.
-- **History**: interactive date-range selector (`Today`, `24h`, `7d`, `14d`, `30d`, `All`) with stacked input/cache/output breakdown, an interactive smooth SVG **Usage Trend** area chart (peak badge + hover crosshair), and a segmented breakdown (`Models`, `Workspaces`, `Sessions`) sortable by tokens or sessions from `~/.codex/state_5.sqlite`.
+- **Usage**: Antigravity-style unified analytics with a scope pill bar (**`Session`**, **`Today`**, **`24h`**, **`7d`**, **`14d`**, **`30d`**, **`All`**), Hero summary (`Total Tokens`, `Cache Hit Rate`, orange/blue/teal `New Input` / `Cache Read` / `Output` stacked bar), interactive smooth SVG **Usage Trend** area chart (peak badge + hover crosshair), and segmented breakdown (**`Token` / `Models` / `Subagents` / `Tools`** in Session mode; **`Models` / `Workspaces` / `Sessions`** sorted by tokens or sessions in cross-session mode).
+- **Steps**: Antigravity-style segmented **`Calls`** table (`#`, `Model`, `Speed / Span`, `Ctx / Think / Reply`, green `Cache %`), **`Steps`** list with command/MCP target labels and failed markers, and **`Turns`** timing table.
 
 Generation speed is estimated from completed output segments, and the chat average is weighted by segment duration. Context occupancy uses the latest recorded input token count and context window, with a cached and uncached split when available.
 

@@ -211,7 +211,8 @@ class RichDetailsUiTest(unittest.TestCase):
                 },
                 'request_count': 3,
                 'requests': [
-                    {'ts': '2026-12-10T10:00:05Z', 'model': 'gpt-5.4', 'input': 25000, 'cached': 20000, 'output': 600, 'reasoning': 150},
+                    {'seq': 2, 'ts': '2026-12-10T10:00:05Z', 'model': 'gpt-5.4', 'speed': 42.5, 'duration_ms': 1400, 'input': 25000, 'cached': 20000, 'output': 600, 'reasoning': 150},
+                    {'seq': 1, 'ts': '2026-12-10T10:00:01Z', 'model': 'gpt-5.4', 'speed': 39.0, 'duration_ms': 900, 'input': 15000, 'cached': 12000, 'output': 400, 'reasoning': 100},
                 ],
                 'models': {
                     'gpt-5.4': {'requests': 3, 'input': 50000, 'cached': 40000, 'output': 1200, 'reasoning': 300},
@@ -288,21 +289,17 @@ class RichDetailsUiTest(unittest.TestCase):
             usage_text = panel.inner_text()
             self.assertIn('Cache Hit Rate', usage_text)
             self.assertIn('New Input', usage_text)
-            self.assertIn('By Model', usage_text)
-            self.assertIn('Audit UI', usage_text)
-            self.assertIn('exec_command', usage_text)
+            self.assertIn('Usage Trend', usage_text)
+            self.assertIn('Token Usage', usage_text)
+            panel.get_by_role('button', name='Models (1)').click()
+            self.assertIn('gpt-5.4', panel.inner_text())
+            panel.get_by_role('button', name='Subagents (1)').click()
+            self.assertIn('Audit UI', panel.inner_text())
+            panel.get_by_role('button', name='Tools (2)').click()
+            self.assertIn('exec_command', panel.inner_text())
 
-            panel.get_by_role('tab', name='Steps').click()
-            steps_text = panel.inner_text()
-            self.assertIn('Recent Model Calls', steps_text)
-            self.assertIn('pytest -q', steps_text)
-            self.assertIn('Failed', steps_text)
-
-            panel.get_by_role('tab', name='History').click()
-            hist_text = panel.inner_text()
-            self.assertIn('Usage Trend', hist_text)
-            self.assertIn('Peak 11/25 · 620.0k', hist_text)
-            self.assertIn('gpt-6.2-sol', hist_text)
+            panel.get_by_role('button', name='30d').click()
+            self.assertIn('Peak 11/25 · 620.0k', panel.inner_text())
             panel.get_by_role('button', name='Workspaces (1)').click()
             self.assertIn('codex-monitor', panel.inner_text())
             panel.get_by_role('button', name='Sessions (1)').click()
@@ -313,6 +310,19 @@ class RichDetailsUiTest(unittest.TestCase):
             panel.get_by_role('button', name='All').click()
             self.assertIn('2.1M', panel.inner_text())
             self.assertIn('Legacy session', panel.inner_text())
+
+            panel.get_by_role('tab', name='Steps').click()
+            calls_text = panel.inner_text()
+            self.assertIn('Ctx / Think / Reply', calls_text)
+            self.assertIn('42.5 tok/s', calls_text)
+            self.assertIn('25.0k / 150 / 600', calls_text)
+            self.assertIn('80.0%', calls_text)
+            panel.get_by_role('button', name='Steps (1)').click()
+            steps_text = panel.inner_text()
+            self.assertIn('pytest -q', steps_text)
+            self.assertIn('Failed', steps_text)
+            panel.get_by_role('button', name='Turns (1)').click()
+            self.assertIn('3.2 s', panel.inner_text())
             browser.close()
 
     def test_detects_new_chat_with_empty_hidden_composer_banner(self):
