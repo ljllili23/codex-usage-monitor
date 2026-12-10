@@ -125,12 +125,15 @@ def owns_debug_listener(port, pids):
     return True
 
 
-def running_debug_port(pids):
+def debug_ports(pids):
     result = subprocess.run(['/bin/ps', '-ww', '-p', ','.join(sorted(pids)), '-o', 'args='],
                             capture_output=True, text=True, check=True)
     port_flags = re.findall(r'(?:^|\s)--remote-debugging-port(?:=|\s)([0-9]+)(?=\s|$)', result.stdout)
-    ports = {int(port) for port in port_flags if 1 <= int(port) <= 65535}
-    active_ports = [port for port in ports if owns_debug_listener(port, pids)]
+    return {int(port) for port in port_flags if 1 <= int(port) <= 65535}
+
+
+def running_debug_port(pids):
+    active_ports = [port for port in debug_ports(pids) if owns_debug_listener(port, pids)]
     return active_ports[0] if len(active_ports) == 1 else None
 
 

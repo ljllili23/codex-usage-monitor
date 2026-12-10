@@ -38,6 +38,16 @@ python3 -m venv .venv
 
 启动器仅使用本机回环地址进行调试。同一台 Mac 上的其他软件仍可访问运行中的 localhost CDP 端点，因此请只在可信设备上使用。退出以调试模式启动的应用，再正常启动 ChatGPT，即可停止调试会话和叠加层。
 
+### 从原来的 ChatGPT 图标自动加载
+
+```sh
+.venv/bin/python install_app.py --enable-autostart
+```
+
+继续使用 Dock、Finder 或 Spotlight 里的 ChatGPT 图标。后台助手在当前 macOS 用户下等待 ChatGPT 打开。全新启动时，窗口可能短暂重开一次，以开启本机调试端口。如果刚有 Codex 会话活动，或者你已经开始操作窗口，助手会跳过这次重开。主动退出 ChatGPT 后，助手会等待下次打开。
+
+运行 `.venv/bin/python install_app.py --disable-autostart` 可关闭自动加载。已开启的本机调试会话随 ChatGPT 退出而结束。启动日志保存在 `~/Library/Application Support/Codex Usage Monitor/autostart.log`。
+
 ## 测试
 
 在源码目录安装 Google Chrome 和 Playwright 后运行下列命令。

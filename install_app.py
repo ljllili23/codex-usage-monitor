@@ -1,6 +1,7 @@
-"""Install a macOS launch shortcut that starts Codex with Usage Monitor."""
+"""Install the macOS launcher or enable automatic loading from ChatGPT."""
 import argparse
 import importlib.util
+import os
 from pathlib import Path
 import plistlib
 import shutil
@@ -12,7 +13,8 @@ import tempfile
 SOURCE = Path(__file__).resolve().parent
 BUNDLE_NAME = 'Codex Usage Monitor.app'
 BUNDLE_ID = 'local.codex.usage-monitor.launcher'
-FILES = ('monitor.py', 'metrics.py', 'widget.js', 'details.js')
+AGENT_ID = 'local.codex.usage-monitor.autostart'
+FILES = ('monitor.py', 'metrics.py', 'widget.js', 'details.js', 'autostart.py', 'quit_at_startup.js')
 LAUNCHER = '''#!/bin/bash
 set -eu
 umask 077
@@ -49,7 +51,7 @@ def build_bundle(bundle, interpreter):
             'CFBundleDisplayName': 'Codex Usage Monitor',
             'CFBundleExecutable': 'Launch',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '0.2.0',
+            'CFBundleShortVersionString': '0.3.0',
             'CFBundleVersion': '1',
             'LSMinimumSystemVersion': '14.0',
             'LSUIElement': True,
@@ -80,16 +82,82 @@ def install(directory, interpreter):
     return target
 
 
+def set_autostart(target=None, interpreter=None):
+    launch_agents = Path.home() / 'Library' / 'LaunchAgents'
+    path = launch_agents / f'{AGENT_ID}.plist'
+    domain = f'gui/{os.getuid()}'
+    job = f'{domain}/{AGENT_ID}'
+    launchctl = '/bin/launchctl'
+    previous = path.read_bytes() if path.exists() else None
+    if previous is not None and plistlib.loads(previous).get('Label') != AGENT_ID:
+        raise FileExistsError(f'自动启动配置路径已被占用：{path}')
+    if subprocess.run([launchctl, 'print', job], capture_output=True).returncode == 0:
+        subprocess.run([launchctl, 'bootout', job], check=True)
+    if target is None:
+        path.unlink(missing_ok=True)
+        return
+
+    state = Path.home() / 'Library' / 'Application Support' / 'Codex Usage Monitor'
+    state.mkdir(mode=0o700, parents=True, exist_ok=True)
+    log = str(state / 'autostart.log')
+    config = {
+        'Label': AGENT_ID,
+        'ProgramArguments': [
+            str(interpreter), '-B', '-u', str(target / 'Contents' / 'Resources' / 'autostart.py'),
+        ],
+        'LimitLoadToSessionType': 'Aqua',
+        'ProcessType': 'Background',
+        'RunAtLoad': True,
+        'KeepAlive': True,
+        'Umask': 0o077,
+        'StandardOutPath': log,
+        'StandardErrorPath': log,
+    }
+    launch_agents.mkdir(parents=True, exist_ok=True)
+    staging = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=launch_agents, prefix=f'.{AGENT_ID}-',
+                                         delete=False) as stream:
+            staging = Path(stream.name)
+            plistlib.dump(config, stream)
+        staging.replace(path)
+        subprocess.run([launchctl, 'bootstrap', domain, str(path)], check=True)
+    except (OSError, subprocess.SubprocessError):
+        if previous is None:
+            path.unlink(missing_ok=True)
+        else:
+            path.write_bytes(previous)
+            subprocess.run([launchctl, 'bootstrap', domain, str(path)], check=False)
+        raise
+    finally:
+        if staging is not None:
+            staging.unlink(missing_ok=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--applications-dir', type=Path, default=Path.home() / 'Applications')
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument('--enable-autostart', action='store_true',
+                         help='Load the monitor when the original ChatGPT app opens')
+    options.add_argument('--disable-autostart', action='store_true',
+                         help='Stop automatic loading')
     args = parser.parse_args()
     if sys.platform != 'darwin':
         parser.exit(1, '启动应用仅支持 macOS。\n')
-    if importlib.util.find_spec('websocket') is None:
+    if not args.disable_autostart and importlib.util.find_spec('websocket') is None:
         parser.exit(1, '请先给这个 Python 环境安装 requirements.txt。\n')
     try:
-        target = install(args.applications_dir.expanduser(), Path(sys.executable).absolute())
+        if args.disable_autostart:
+            set_autostart()
+            print('监控自动加载已关闭。')
+            return
+        interpreter = Path(sys.executable).absolute()
+        target = install(args.applications_dir.expanduser().absolute(), interpreter)
+        if args.enable_autostart:
+            set_autostart(target, interpreter)
+            print('监控自动加载已启用，继续使用原来的 ChatGPT 图标。')
+            return
     except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException) as error:
         parser.exit(1, f'{error}\n')
     print(f'启动入口已安装到 {target}')

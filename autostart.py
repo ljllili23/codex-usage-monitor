@@ -1,0 +1,129 @@
+"""Load the monitor after a fresh launch from the original ChatGPT icon."""
+import fcntl
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+from monitor import APP, STATE_DIR, chatgpt_pids, debug_ports, launch, running_debug_port
+
+
+STARTUP_GRACE = 2.0
+STARTUP_WINDOW = 7.0
+QUIT_TIMEOUT = 6.0
+POLL = 1.0
+
+
+def recent_activity(sessions, cutoff):
+    def raise_error(error):
+        raise error
+
+    try:
+        sessions.stat()
+    except FileNotFoundError:
+        return False
+    for directory, _, files in os.walk(sessions, onerror=raise_error):
+        for name in files:
+            if name.startswith('rollout-') and name.endswith('.jsonl'):
+                try:
+                    if (Path(directory) / name).lstat().st_mtime >= cutoff:
+                        return True
+                except FileNotFoundError:
+                    continue  # A chat can be archived while we scan.
+    return False
+
+
+def request_quit(pid, observed_at, sessions):
+    if recent_activity(sessions, observed_at - 10):
+        return 'skip'
+    result = subprocess.run([
+        '/usr/bin/osascript', '-l', 'JavaScript', str(Path(__file__).with_name('quit_at_startup.js')),
+        pid, str(APP), str(int(observed_at * 1000)),
+    ], check=True, capture_output=True, text=True, timeout=3)
+    return result.stdout.strip()
+
+
+def reopen_after_quit(pids):
+    deadline = time.monotonic() + QUIT_TIMEOUT
+    while time.monotonic() < deadline:
+        remaining = chatgpt_pids()
+        if not remaining:
+            launch()
+            print('ChatGPT 已使用本机调试端口重新打开。', flush=True)
+            return True
+        if remaining != pids:
+            return False
+        time.sleep(0.25)
+    print('ChatGPT 未在启动阶段退出，监控等待下次打开。', flush=True)
+    return False
+
+
+def worker_running():
+    with (STATE_DIR / 'monitor.lock').open('a') as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+def start_worker(port):
+    return subprocess.Popen([
+        sys.executable, '-B', '-u', str(Path(__file__).with_name('monitor.py')),
+        '--port', str(port), '--verification-file', str(STATE_DIR / 'verification.json'),
+    ])
+
+
+def supervise():
+    home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex').expanduser()
+    sessions = home / 'sessions'
+    known_pids = chatgpt_pids()
+    observed_at = None
+    worker = None
+    attach_after = suppress_reopen_until = 0
+    print('监控已就绪，将等待通过原图标打开 ChatGPT。', flush=True)
+    while True:
+        time.sleep(POLL)
+        try:
+            now = time.monotonic()
+            pids = chatgpt_pids()
+            if worker is not None and worker.poll() is not None:
+                worker = None
+            if pids != known_pids:
+                known_pids = pids
+                observed_at = time.time() if len(pids) == 1 and now >= suppress_reopen_until else None
+                attach_after = 0
+            if not pids:
+                continue
+
+            age = time.time() - observed_at if observed_at is not None else None
+            if age is not None and STARTUP_GRACE <= age < STARTUP_WINDOW:
+                started = observed_at
+                observed_at = None
+                # A debug launch might not be listening yet. Leave it to initialize.
+                if not debug_ports(pids):
+                    decision = request_quit(next(iter(pids)), started, sessions)
+                    if decision == 'wait':
+                        observed_at = started
+                    if decision == 'sent':
+                        suppress_reopen_until = now + QUIT_TIMEOUT + STARTUP_WINDOW
+                        if reopen_after_quit(pids):
+                            continue
+
+            if worker is None and now >= attach_after:
+                attach_after = now + 3
+                if not worker_running():
+                    port = running_debug_port(pids)
+                    if port:
+                        worker = start_worker(port)
+                        attach_after = now + 15
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f'监控启动检查失败（{type(error).__name__}）。', flush=True)
+            time.sleep(3)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    supervise()

@@ -38,6 +38,16 @@ Open **Codex Usage Monitor** from `~/Applications` or Spotlight. It starts ChatG
 
 The launcher uses a loopback-only debugging connection. Other software running on the same Mac can still access a localhost CDP endpoint while it is active; use it only on a trusted machine. Quit the debug-launched app and relaunch ChatGPT normally to stop the debugging session and overlay.
 
+### Automatically load from the original ChatGPT icon
+
+```sh
+.venv/bin/python install_app.py --enable-autostart
+```
+
+Keep using the ChatGPT icon in the Dock, Finder, or Spotlight. A per-user macOS background helper waits for ChatGPT to open. A fresh foreground launch may briefly close and reopen once so the app can start with its local debugging port. The helper skips the restart if it sees recent Codex activity or if you have already started interacting with the window. It waits for the next launch after you quit ChatGPT.
+
+To disable automatic loading, run `.venv/bin/python install_app.py --disable-autostart`. A debugging session already started ends when you quit ChatGPT. The helper writes startup messages to `~/Library/Application Support/Codex Usage Monitor/autostart.log`.
+
 ## Tests
 
 From a source checkout with Google Chrome installed, install Playwright and run the suite.
