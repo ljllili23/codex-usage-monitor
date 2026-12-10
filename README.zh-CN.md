@@ -31,7 +31,11 @@
 py -3 .\install_windows.py
 ```
 
-安装程序会在 `%LOCALAPPDATA%\Codex Usage Monitor` 创建独立的 Python 环境，并在开始菜单添加 **Codex Usage Monitor**。如果 ChatGPT 已打开，请先按 `Ctrl+Q` 完全退出。之后从开始菜单打开 **Codex Usage Monitor**，再选择一个 Codex 聊天。监控仅使用本机回环连接，随 ChatGPT 退出而停止。日志保存在 `%LOCALAPPDATA%\Codex Usage Monitor\monitor.log`。
+安装程序会在 `%LOCALAPPDATA%\Codex Usage Monitor` 创建独立的 Python 环境，并在开始菜单添加 **Codex Usage Monitor**。如果 ChatGPT 已打开，请先按 `Ctrl+Q` 完全退出。之后从开始菜单打开 **Codex Usage Monitor**，再选择一个 Codex 聊天。
+
+这个入口在第一次启动时就带上本机调试参数，ChatGPT 只打开一次。如果希望桌面上显示熟悉的 ChatGPT 图标，可以创建指向 **Codex Usage Monitor** 启动器的快捷方式，再在 Windows 中设置图标。
+
+监控仅使用本机回环连接，随 ChatGPT 退出而停止。日志保存在 `%LOCALAPPDATA%\Codex Usage Monitor\monitor.log`。
 
 ### 从原来的 Windows 应用图标自动加载
 
@@ -39,7 +43,9 @@ py -3 .\install_windows.py
 py -3 .\install_windows.py --enable-autostart
 ```
 
-继续使用桌面、开始菜单或任务栏上原来的 **ChatGPT** 图标。Windows 任务计划程序在用户登录时启动助手。ChatGPT 完全退出后，助手继续等待下一次启动。Windows 可能短暂关闭并重开应用来启用标题栏，窗口最小化时也可以加载。在 ChatGPT 里点击或滚动会推迟重开；键盘操作或 Codex 会话写入会跳过重开。若安装时 ChatGPT 已在普通模式运行，可先用完当前会话，再按 `Ctrl+Q` 退出并使用原图标打开。
+继续使用桌面、开始菜单或任务栏上原来的 **ChatGPT** 图标。原图标会先以普通模式打开 ChatGPT。标题栏监控需要在进程启动时启用本机调试连接，所以助手可能会让 ChatGPT 短暂退出，再带着所需参数重开一次。窗口最小化时也可以加载。
+
+Windows 任务计划程序在用户登录时启动助手。在 ChatGPT 里点击或滚动会推迟重开，检测到键盘操作或 Codex 会话写入时会跳过重开。若安装时 ChatGPT 已在普通模式运行，可先用完当前会话，再按 `Ctrl+Q` 退出并使用原图标打开。
 
 运行 `py -3 .\install_windows.py --disable-autostart` 可关闭自动加载。启动日志保存在 `%LOCALAPPDATA%\Codex Usage Monitor\autostart.log`。
 

@@ -31,7 +31,11 @@ Install the ChatGPT desktop app from the Microsoft Store and Python 3.10 or newe
 py -3 .\install_windows.py
 ```
 
-The installer creates a dedicated Python environment in `%LOCALAPPDATA%\Codex Usage Monitor` and adds **Codex Usage Monitor** to your Start menu. If ChatGPT is open, quit it with `Ctrl+Q` first. Then open **Codex Usage Monitor** from Start and select a Codex chat. The monitor uses the loopback-only debugging connection and stops when ChatGPT exits. Logs are stored in `%LOCALAPPDATA%\Codex Usage Monitor\monitor.log`.
+The installer creates a dedicated Python environment in `%LOCALAPPDATA%\Codex Usage Monitor` and adds **Codex Usage Monitor** to your Start menu. If ChatGPT is open, quit it with `Ctrl+Q` first. Then open **Codex Usage Monitor** from Start and select a Codex chat.
+
+This launcher supplies the monitor's local debugging settings on the first launch, so ChatGPT only opens once. For a desktop shortcut with the ChatGPT icon, point the shortcut to the **Codex Usage Monitor** launcher and set its icon in Windows.
+
+The monitor uses a loopback-only connection and stops when ChatGPT exits. Logs are stored in `%LOCALAPPDATA%\Codex Usage Monitor\monitor.log`.
 
 ### Automatically load from the original Windows app icon
 
@@ -39,7 +43,9 @@ The installer creates a dedicated Python environment in `%LOCALAPPDATA%\Codex Us
 py -3 .\install_windows.py --enable-autostart
 ```
 
-Use the original **ChatGPT** icon on the desktop, in Start, or on the taskbar. Windows Task Scheduler starts a per-user helper at sign-in. It stays available after ChatGPT quits and waits for the next fresh launch. Windows may briefly close and reopen the app to enable the titlebar, including when it opens minimized. Clicks and scrolling in ChatGPT delay the restart. Keyboard activity in ChatGPT or a Codex session write skips the restart. An ordinary ChatGPT session already open at installation can finish before you quit with `Ctrl+Q` and open it from the original icon.
+Use the original **ChatGPT** icon on the desktop, in Start, or on the taskbar. The icon first starts ChatGPT in its ordinary mode. The titlebar monitor needs a local debugging connection that can be enabled at process startup, so the helper may briefly quit and reopen ChatGPT once with that connection enabled, including when it opens minimized.
+
+Windows Task Scheduler starts the helper at sign-in. Clicks and scrolling in ChatGPT delay the restart, and keyboard activity in ChatGPT or a Codex session write skips it. An ordinary ChatGPT session already open at installation can finish before you quit with `Ctrl+Q` and open it from the original icon.
 
 Use `py -3 .\install_windows.py --disable-autostart` to stop automatic loading. Startup logs are in `%LOCALAPPDATA%\Codex Usage Monitor\autostart.log`.
 
