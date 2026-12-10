@@ -42,7 +42,7 @@ class WidgetTest(unittest.TestCase):
             before = page.evaluate(CODE)
             self.assertTrue(before['mounted'])
             self.assertEqual(before['thread'], A)
-            self.assertEqual(before['version'], 22)
+            self.assertEqual(before['version'], 23)
             host = page.locator('header > .ms-auto > [data-codex-titlebar-metrics]')
             expect(host).to_be_visible()
             speed_button = host.locator('button[data-metric="speed"]')
@@ -52,7 +52,7 @@ class WidgetTest(unittest.TestCase):
             context = context_button.locator('[data-value="context"]')
             push = f'args => {CONTROL}.update(...args)'
             self.assertEqual(page.evaluate(push, [A, before['revision'], STATS_A]), {
-                'insideTitlebar': True, 'thread': A, 'version': 22,
+                'insideTitlebar': True, 'thread': A, 'version': 23,
                 'metrics': {'speed': '≈54.4 t/s', 'ttft': '4.2 s', 'context': '17%'},
                 'detail': {'context': True, 'tokenUsage': True, 'quotaWindows': 1, 'turns': 4, 'steps': 12},
             })
@@ -85,7 +85,7 @@ class WidgetTest(unittest.TestCase):
             self.assertIsNone(page.evaluate(push, [A, before['revision'], STATS_A]))
             expect(speed).to_have_text('—')
             self.assertEqual(page.evaluate(push, [B, active['revision'], STATS_B]), {
-                'insideTitlebar': True, 'thread': B, 'version': 22,
+                'insideTitlebar': True, 'thread': B, 'version': 23,
                 'metrics': {'speed': '≈93.2 t/s', 'ttft': '1.5 s', 'context': '61%'},
                 'detail': {'context': False, 'tokenUsage': False, 'quotaWindows': 0, 'turns': 0, 'steps': 0},
             })

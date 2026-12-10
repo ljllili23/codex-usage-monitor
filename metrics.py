@@ -490,7 +490,8 @@ class SessionMetrics:
                         (state["rejected"] or stat.st_size == state["offset"]))):
                 state = {"identity": identity, "offset": 0, "pending": b"", "verified": False,
                          "rejected": False, "metrics": self._empty(), "mtime": stat.st_mtime_ns,
-                         "speed_tokens": 0, "speed_duration": 0, "turn_start": None}
+                         "speed_tokens": 0, "speed_duration": 0, "turn_start": None,
+                         "req_anchor_ts": None, "req_first_gen_ms": None, "req_last_gen_ms": None}
                 self._cache.pop(key, None)
                 self._cache[key] = state
                 while len(self._cache) > 64:
@@ -572,19 +573,31 @@ class SessionMetrics:
                 detail["request_count"] += 1
                 anchor = state.get("req_anchor_ts")
                 dur_ms = int(round((timestamp - anchor) * 1000)) if _number(timestamp) and _number(anchor) and timestamp >= anchor else None
+                first_gen = state.get("req_first_gen_ms")
+                last_gen = state.get("req_last_gen_ms")
+                call_ttft = (int(round(first_gen - anchor * 1000.0))
+                             if _number(anchor) and _number(first_gen) and 0 <= first_gen - anchor * 1000.0 < 120_000
+                             else None)
+                out_tok = usage.get("output")
+                call_speed = (round(out_tok * 1000.0 / (last_gen - first_gen), 1)
+                              if _number(first_gen) and _number(last_gen) and last_gen - first_gen >= 250 and _number(out_tok) and out_tok > 0
+                              else None)
                 if _number(timestamp):
                     state["req_anchor_ts"] = timestamp
-                call_cost = _estimate_cost(model_name, usage.get("input"), usage.get("cached"), usage.get("output"))
+                state["req_first_gen_ms"] = None
+                state["req_last_gen_ms"] = None
+                call_cost = _estimate_cost(model_name, usage.get("input"), usage.get("cached"), out_tok)
                 detail["requests"].insert(0, {
                     "seq": detail["request_count"],
                     "ts": timestamp,
                     "model": model_name,
                     "duration_ms": dur_ms,
-                    "speed": None,
+                    "ttft_ms": call_ttft,
+                    "speed": call_speed,
                     "cost": call_cost,
                     "input": usage.get("input"),
                     "cached": usage.get("cached"),
-                    "output": usage.get("output"),
+                    "output": out_tok,
                     "reasoning": usage.get("reasoning"),
                 })
                 del detail["requests"][500:]
@@ -606,16 +619,25 @@ class SessionMetrics:
                     tools = detail["tools"]
                     if full in tools or len(tools) < 64:
                         tools[full] = tools.get(full, 0) + 1
+                if _number(timestamp) and state.get("req_first_gen_ms") is not None:
+                    ts_ms = timestamp * 1000.0
+                    prev_last = state.get("req_last_gen_ms")
+                    state["req_last_gen_ms"] = ts_ms if prev_last is None else max(prev_last, ts_ms)
             elif payload.get("type") == "function_call_output" and _number(timestamp):
                 state["req_anchor_ts"] = timestamp
+                state["req_first_gen_ms"] = None
+                state["req_last_gen_ms"] = None
             return
         if kind != "event_msg":
             return
         event = payload.get("type")
-        if event == "task_started":
-            state["turn_start"] = timestamp
+        if event in ("task_started", "user_message"):
+            if event == "task_started":
+                state["turn_start"] = timestamp
             if _number(timestamp):
                 state["req_anchor_ts"] = timestamp
+                state["req_first_gen_ms"] = None
+                state["req_last_gen_ms"] = None
         elif event == "token_count":
             limits = payload.get("rate_limits")
             if isinstance(limits, dict) and limits.get("limit_id") in (None, "codex", "default"):
@@ -672,6 +694,13 @@ class SessionMetrics:
             start = payload.get("started_at_ms", item.get("started_at_ms"))
             end = payload.get("completed_at_ms", item.get("completed_at_ms"))
             duration = end - start if _number(start) and _number(end) and end >= start else None
+            if item["type"] in ("Reasoning", "reasoning", "AgentMessage", "agent_message"):
+                if _number(start):
+                    prev_first = state.get("req_first_gen_ms")
+                    state["req_first_gen_ms"] = start if prev_first is None else min(prev_first, start)
+                if _number(end):
+                    prev_last = state.get("req_last_gen_ms")
+                    state["req_last_gen_ms"] = end if prev_last is None else max(prev_last, end)
             detail["step_count"] += 1
             kinds = detail["step_kinds"]
             if item["type"] in kinds or len(kinds) < 32:

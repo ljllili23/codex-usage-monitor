@@ -185,6 +185,43 @@ class RichMetricsTest(unittest.TestCase):
             self.assertTrue(len(detail['history']['daily']) >= 1)
             self.assertEqual(detail['history']['all']['top_sessions'][0]['id'], parent_id)
 
+    def test_extracts_per_call_ttft_and_speed_from_reasoning_spans(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            sessions = root / 'sessions'
+            sessions.mkdir()
+            tid = 'aaaaaaaa-1111-2222-3333-444444444444'
+            rollout = sessions / f'rollout-2026-12-10T10-00-00-{tid}.jsonl'
+            base_ms = 1796900000000
+            events = [
+                {'timestamp': '2026-12-10T10:00:00Z', 'type': 'session_meta', 'payload': {'id': tid}},
+                {'timestamp': '2026-12-10T10:00:01Z', 'type': 'response_item', 'payload': {'type': 'function_call_output'}},
+                {
+                    'timestamp': '2026-12-10T10:00:04.500Z', 'type': 'event_msg',
+                    'payload': {'type': 'item_completed', 'item': {'type': 'Reasoning', 'started_at_ms': 1796899202500, 'completed_at_ms': 1796899204000}},
+                },
+            ]
+            # Use matching epoch ms for 2026-12-10T10:00:01Z = 1796896801000? Compute dynamically via datetime!
+            from datetime import datetime, timezone
+            anchor_ts = datetime(2026, 12, 10, 10, 0, 1, tzinfo=timezone.utc).timestamp() * 1000
+            events = [
+                {'timestamp': '2026-12-10T10:00:00Z', 'type': 'session_meta', 'payload': {'id': tid}},
+                {'timestamp': '2026-12-10T10:00:01Z', 'type': 'response_item', 'payload': {'type': 'function_call_output'}},
+                {
+                    'timestamp': '2026-12-10T10:00:04.500Z', 'type': 'event_msg',
+                    'payload': {'type': 'item_completed', 'item': {'type': 'Reasoning', 'started_at_ms': anchor_ts + 2500, 'completed_at_ms': anchor_ts + 4000}},
+                },
+                {'timestamp': '2026-12-10T10:00:05.500Z', 'type': 'response_item', 'payload': {'type': 'function_call', 'name': 'exec_command', 'arguments': '{}'}},
+                {
+                    'timestamp': '2026-12-10T10:00:05.600Z', 'type': 'token_usage_record',
+                    'payload': {'model': 'gpt-6.2-sol', 'usage': {'input_tokens': 10000, 'cached_input_tokens': 9000, 'output_tokens': 150, 'reasoning_output_tokens': 90}},
+                },
+            ]
+            rollout.write_text('\n'.join(json.dumps(e) for e in events) + '\n', encoding='utf-8')
+            req = metrics.SessionMetrics(root).read(tid)['detail']['requests'][0]
+            self.assertEqual(req['ttft_ms'], 2500)
+            self.assertAlmostEqual(req['speed'], 75.0, places=1)
+
 
 class RichDetailsUiTest(unittest.TestCase):
     def test_renders_enriched_tabs_and_history(self):

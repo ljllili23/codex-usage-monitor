@@ -53,7 +53,7 @@ def build_bundle(bundle, interpreter):
             'CFBundleDisplayName': 'Codex Usage Monitor',
             'CFBundleExecutable': 'Launch',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '0.4.6',
+            'CFBundleShortVersionString': '0.4.7',
             'CFBundleVersion': '1',
             'LSMinimumSystemVersion': '14.0',
             'LSUIElement': True,

@@ -1554,7 +1554,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const steps = detail.steps ?? [];
     const speeds = [...reqs.map(r => r.speed), ...(readings.speed_history ?? [])].filter(Number.isFinite);
     const fastest = speeds.length ? Math.max(...speeds) : null;
-    const ttfts = turns.map(turn => turn.ttft_ms).filter(Number.isFinite).sort((a, b) => a - b);
+    const callTtfts = reqs.map(r => r.ttft_ms).filter(Number.isFinite);
+    const turnTtfts = turns.map(turn => turn.ttft_ms).filter(Number.isFinite);
+    const ttfts = (callTtfts.length ? callTtfts : turnTtfts).sort((a, b) => a - b);
     const medianTtft = ttfts.length
       ? (ttfts.length % 2 ? ttfts[(ttfts.length - 1) >> 1] : (ttfts[ttfts.length / 2 - 1] + ttfts[ttfts.length / 2]) / 2)
       : readings.ttft_ms;
@@ -1595,6 +1597,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         output: outTok,
         reasoning: r.reasoning ?? 0,
         tps: Number.isFinite(r.speed) ? r.speed : null,
+        ttft: Number.isFinite(r.ttft_ms) ? r.ttft_ms : null,
         span: Number.isFinite(r.duration_ms) ? r.duration_ms : null,
         cost: Number.isFinite(r.cost) ? r.cost : null,
         callCost: Number.isFinite(r.cost) ? r.cost : null,
@@ -1605,6 +1608,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       ['net', t('净Token', 'New'), v => compact(v), v => compact(v)],
       ['output', t('输出', 'Output'), v => compact(v), v => compact(v)],
       ['tps', 'TPS', v => `${v.toFixed(1)} t/s`, v => `${Math.round(v)}`],
+      ['ttft', 'TTFT', v => duration(v), v => duration(v)],
       ['span', t('耗时', 'Span'), v => duration(v), v => duration(v)],
       ['cost', t('费用', 'Cost'), v => usd(v), v => usd(v)],
     ];
@@ -1663,15 +1667,22 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     });
     const activeFitOpt = fitMetrics.find(([k]) => k === aFitMetric) ?? fitMetrics[0];
     let fitSamples;
+    let fitUnitIsTurn = false;
     if (aFitMetric === 'ttft') {
-      const srcTurns = Array.isArray(detail.ttft_history) && detail.ttft_history.length
-        ? detail.ttft_history
-        : [...turns].reverse().map((turn, idx) => ({ seq: idx + 1, ttft_ms: turn.ttft_ms })).filter(x => Number.isFinite(x.ttft_ms));
-      fitSamples = srcTurns.filter(x => Number.isFinite(x.ttft_ms)).map((x, idx) => ({
-        x: idx + 1,
-        y: x.ttft_ms,
-        label: t(`轮#${x.seq ?? (idx + 1)}`, `T#${x.seq ?? (idx + 1)}`),
-      }));
+      const perCallTtft = linePts.filter(p => Number.isFinite(p.ttft)).map(p => ({ x: p.x, y: p.ttft, label: p.label }));
+      if (perCallTtft.length >= 2) {
+        fitSamples = perCallTtft;
+      } else {
+        fitUnitIsTurn = true;
+        const srcTurns = Array.isArray(detail.ttft_history) && detail.ttft_history.length
+          ? detail.ttft_history
+          : [...turns].reverse().map((turn, idx) => ({ seq: idx + 1, ttft_ms: turn.ttft_ms })).filter(x => Number.isFinite(x.ttft_ms));
+        fitSamples = srcTurns.filter(x => Number.isFinite(x.ttft_ms)).map((x, idx) => ({
+          x: idx + 1,
+          y: x.ttft_ms,
+          label: t(`轮#${x.seq ?? (idx + 1)}`, `T#${x.seq ?? (idx + 1)}`),
+        }));
+      }
     } else {
       const fitKey = aFitMetric === 'cost' ? 'callCost' : aFitMetric;
       fitSamples = linePts.filter(p => Number.isFinite(p[fitKey])).map(p => ({ x: p.x, y: p[fitKey], label: p.label }));
@@ -1682,11 +1693,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     fitEmptyEl.hidden = Boolean(fitResult);
     if (!fitResult) {
       fitEmptyEl.textContent = aFitMetric === 'ttft'
-        ? t('需至少 2 个带 TTFT 的已结束轮次（Codex 按轮次记录首字延迟）', 'Needs at least 2 completed turns with TTFT')
+        ? t('需至少 2 次带首字时间戳的推理/回复才可拟合', 'Needs at least 2 calls or turns with TTFT')
         : t('暂无足够采样点生成回归拟合', 'Not enough samples for regression fit');
     }
     if (fitResult) {
-      const unitLbl = aFitMetric === 'ttft' ? t('轮', 'turns') : t('步', 'pts');
+      const unitLbl = fitUnitIsTurn ? t('轮', 'turns') : t('步', 'pts');
       text('[data-a-fit-badge]', t(`${fitSamples.length} ${unitLbl} · 均 ${activeFitOpt[3](fitResult.mean)}`, `${fitSamples.length} ${unitLbl} · avg ${activeFitOpt[3](fitResult.mean)}`));
       const rSign = fitResult.r >= 0 ? '+' : '';
       text('[data-a-fit-stats]', `r = ${rSign}${fitResult.r.toFixed(2)} · R² = ${fitResult.r2.toFixed(2)}`);
