@@ -13,11 +13,12 @@ import psutil
 from metrics import recent_rollout_activity
 from monitor import STATE_DIR, chatgpt_pids, launch, lock_monitor, running_debug_port, tr
 from windows_app import executable
-from windows_input import foreground_pid, last_input, request_quit
+from windows_input import StartupInput, foreground_pid, last_input, request_quit
 
 
 STARTUP_WINDOW = 25
 FOREGROUND_SETTLE = 1.5
+MIN_LAUNCH_AGE = 4
 QUIT_TIMEOUT = 15
 POLL = 0.6
 
@@ -51,7 +52,7 @@ def new_launch(pids, previous):
     process = psutil.Process(int(next(iter(pids))))
     started = process.create_time()
     if 0 <= time.time() - started < STARTUP_WINDOW and len(process.cmdline()) == 1:
-        return process, started, last_input()
+        return process, started
     return None
 
 
@@ -66,19 +67,41 @@ def worker_is_running():
         return False
 
 
-def request_idle_quit(process, sessions, started, input_tick, keep_running):
-    if recent_rollout_activity(sessions, started):
-        print(tr('检测到 Codex 会话活动，跳过自动重开。',
-                 'Codex session activity was detected; skipping reopen.'))
-        return False
-    return (process.is_running() and keep_running()
-            and request_quit(str(process.pid), input_tick))
+def quit_when_idle(process, sessions, started, keep_running):
+    pid = str(process.pid)
+    deadline = time.monotonic() + max(0, STARTUP_WINDOW - (time.time() - started))
+    foreground_since = None
+    with StartupInput() as inputs:
+        while keep_running() and process.is_running() and time.monotonic() < deadline:
+            now = time.monotonic()
+            input_tick = last_input()
+            action = inputs.poll()
+            if foreground_pid() != pid:
+                foreground_since = None
+            elif action == 'keyboard':
+                print(tr('ChatGPT 前台有键盘操作，跳过自动重开。',
+                         'Keyboard input in the foreground ChatGPT app; skipping reopen.'))
+                return False
+            elif foreground_since is None or action == 'pointer':
+                foreground_since = now
+            elif now - foreground_since >= FOREGROUND_SETTLE and time.time() - started >= MIN_LAUNCH_AGE:
+                if recent_rollout_activity(sessions, started):
+                    print(tr('检测到 Codex 会话活动，跳过自动重开。',
+                             'Codex session activity was detected; skipping reopen.'))
+                    return False
+                if keep_running() and request_quit(pid, input_tick):
+                    return True
+            time.sleep(0.1)
+    if keep_running() and process.is_running():
+        print(tr('启动阶段未等到空闲的 ChatGPT 前台窗口。',
+                 'No idle foreground ChatGPT window within the startup period.'))
+    return False
 
 
 def supervise(keep_running):
     sessions = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex').expanduser() / 'sessions'
     previous = chatgpt_pids()
-    candidate = foreground_since = worker = None
+    worker = None
     next_attach = next_refresh = 0
     print(tr('自动加载已就绪，等待通过原图标打开 ChatGPT。', 'Automatic loading is ready for the original ChatGPT icon.'))
     while keep_running():
@@ -91,23 +114,11 @@ def supervise(keep_running):
                 next_refresh = now + 30
             if pids != previous:
                 candidate = new_launch(pids, previous)
-                foreground_since = None
                 previous = pids
                 next_attach = 0
-
-            if candidate:
-                process, started, input_tick = candidate
-                if time.time() - started >= STARTUP_WINDOW or last_input() != input_tick:
-                    candidate = None
-                    print(tr('启动后有输入或已超过启动窗口，跳过自动重开。',
-                             'Input was detected or the launch window elapsed; skipping reopen.'))
-                elif foreground_pid() != str(process.pid):
-                    foreground_since = None
-                elif foreground_since is None:
-                    foreground_since = now
-                elif now - foreground_since >= FOREGROUND_SETTLE:
-                    candidate = None
-                    if request_idle_quit(process, sessions, started, input_tick, keep_running):
+                if candidate:
+                    process, started = candidate
+                    if quit_when_idle(process, sessions, started, keep_running):
                         try_reopen(process, keep_running)
                         previous = chatgpt_pids()
                         continue

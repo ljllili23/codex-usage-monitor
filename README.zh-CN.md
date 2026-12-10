@@ -39,7 +39,7 @@ py -3 .\install_windows.py
 py -3 .\install_windows.py --enable-autostart
 ```
 
-继续使用开始菜单或任务栏上原来的 **ChatGPT** 图标。助手随 Windows 登录启动，等待 ChatGPT 新开并进入前台。窗口可能短暂重开一次以启用标题栏。启动后如果检测到输入或 Codex 会话写入，助手会跳过重开。若安装时 ChatGPT 已在普通模式运行，可先用完当前会话，再按 `Ctrl+Q` 退出并使用原图标打开。
+继续使用开始菜单或任务栏上原来的 **ChatGPT** 图标。助手随 Windows 登录启动，等待 ChatGPT 新开并进入前台。窗口可能短暂重开一次以启用标题栏。点击和滚动会推迟重开；在 ChatGPT 里进行键盘操作或有 Codex 会话写入时，助手会跳过重开。若安装时 ChatGPT 已在普通模式运行，可先用完当前会话，再按 `Ctrl+Q` 退出并使用原图标打开。
 
 运行 `py -3 .\install_windows.py --disable-autostart` 可关闭自动加载。启动日志保存在 `%LOCALAPPDATA%\Codex Usage Monitor\autostart.log`。
 

@@ -25,8 +25,8 @@ class WindowsAppTest(unittest.TestCase):
     def test_autostart_only_considers_fresh_cold_launches(self):
         started = time.time()
         process = SimpleNamespace(create_time=lambda: started, cmdline=lambda: ['ChatGPT.exe'])
-        with patch('psutil.Process', return_value=process), patch('windows_autostart.last_input', return_value=245):
-            self.assertEqual(windows_autostart.new_launch({'100'}, set()), (process, started, 245))
+        with patch('psutil.Process', return_value=process):
+            self.assertEqual(windows_autostart.new_launch({'100'}, set()), (process, started))
             self.assertIsNone(windows_autostart.new_launch({'100'}, {'100'}))
             self.assertIsNone(windows_autostart.new_launch({'100', '200'}, set()))
             process.cmdline = lambda: ['ChatGPT.exe', '--remote-debugging-port=45678']
@@ -47,10 +47,52 @@ class WindowsAppTest(unittest.TestCase):
 
     def test_skips_restart_when_codex_has_written_to_a_session(self):
         process = SimpleNamespace(pid=100, is_running=lambda: True)
-        with patch('windows_autostart.recent_rollout_activity', return_value=True), \
+        with patch('windows_autostart.StartupInput') as inputs, \
+                patch('windows_autostart.foreground_pid', return_value='100'), \
+                patch('windows_autostart.last_input', return_value=245), \
+                patch('windows_autostart.FOREGROUND_SETTLE', 0), \
+                patch('windows_autostart.recent_rollout_activity', return_value=True), \
                 patch('windows_autostart.request_quit') as quit_app:
-            self.assertFalse(windows_autostart.request_idle_quit(process, Path('sessions'), 10, 245, lambda: True))
+            inputs.return_value.__enter__.return_value.poll.return_value = None
+            self.assertFalse(windows_autostart.quit_when_idle(process, Path('sessions'), time.time() - 5, lambda: True))
             quit_app.assert_not_called()
+
+    def test_only_actual_foreground_input_changes_the_startup_decision(self):
+        process = SimpleNamespace(pid=100, is_running=lambda: True)
+        with patch('windows_autostart.StartupInput') as inputs, \
+                patch('windows_autostart.foreground_pid', side_effect=['200', '100', '100', '100']), \
+                patch('windows_autostart.last_input', side_effect=[245, 246, 247, 248]), \
+                patch('windows_autostart.FOREGROUND_SETTLE', 0), \
+                patch('windows_autostart.recent_rollout_activity', return_value=False), \
+                patch('windows_autostart.request_quit', return_value=True) as quit_app:
+            inputs.return_value.__enter__.return_value.poll.side_effect = ['keyboard', None, 'pointer', None]
+            self.assertTrue(windows_autostart.quit_when_idle(process, Path('sessions'), time.time() - 5, lambda: True))
+            quit_app.assert_called_once_with('100', 248)
+
+        with patch('windows_autostart.StartupInput') as inputs, \
+                patch('windows_autostart.foreground_pid', return_value='100'), \
+                patch('windows_autostart.last_input', return_value=245), \
+                patch('windows_autostart.request_quit') as quit_app:
+            inputs.return_value.__enter__.return_value.poll.return_value = 'keyboard'
+            self.assertFalse(windows_autostart.quit_when_idle(process, Path('sessions'), time.time() - 5, lambda: True))
+            quit_app.assert_not_called()
+
+    def test_raw_input_ignores_mouse_motion_and_key_releases(self):
+        event = windows_input.RawInput()
+        event.data.mouse.x = 20
+        event.data.mouse.y = -11
+        self.assertIsNone(windows_input.engagement(event))
+        event.data.mouse.buttons = 2
+        self.assertIsNone(windows_input.engagement(event))
+        event.data.mouse.buttons = 1
+        self.assertEqual(windows_input.engagement(event), 'pointer')
+        event.data.mouse.buttons = 0x400
+        self.assertEqual(windows_input.engagement(event), 'pointer')
+        event.header.type = 1
+        event.data.keyboard.flags = windows_input.RI_KEY_BREAK
+        self.assertIsNone(windows_input.engagement(event))
+        event.data.keyboard.flags = 0
+        self.assertEqual(windows_input.engagement(event), 'keyboard')
 
     def test_reopens_only_after_exit_and_when_no_other_window_launched(self):
         process = Mock()
