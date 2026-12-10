@@ -31,6 +31,59 @@ try {
     if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging }
 }
 """
+AUTOSTART_SCRIPT = """
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+$name = 'Codex Usage Monitor (' + $identity.User.Value + ')'
+$task = Get-ScheduledTask -TaskPath '\\' -TaskName $name -ErrorAction SilentlyContinue
+$pythonw = $env:CODEX_MONITOR_PYTHONW
+$marker = $env:CODEX_MONITOR_ENABLED_FILE
+if ($task -and ($task.Actions.Count -ne 1 -or $task.Actions[0].Execute -ne $pythonw -or
+    !$task.Actions[0].Arguments.Contains('windows_autostart.py'))) {
+    throw 'The scheduled task name is already used by another application.'
+}
+
+if ($env:CODEX_MONITOR_ARGUMENTS) {
+    $action = New-ScheduledTaskAction -Execute $pythonw -Argument $env:CODEX_MONITOR_ARGUMENTS -WorkingDirectory $env:CODEX_MONITOR_APP_DIR
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $identity.Name
+    $principal = New-ScheduledTaskPrincipal -UserId $identity.User.Value -LogonType Interactive -RunLevel Limited
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew `
+        -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+    Register-ScheduledTask -TaskPath '\\' -TaskName $name -Action $action -Trigger $trigger -Principal $principal `
+        -Settings $settings -Description 'Load usage metrics when ChatGPT opens' -Force | Out-Null
+    $staging = $marker + '.' + [Guid]::NewGuid().ToString()
+    try {
+        [IO.File]::WriteAllText($staging, [Guid]::NewGuid().ToString())
+        Move-Item -LiteralPath $staging -Destination $marker -Force
+    } finally {
+        if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging }
+    }
+} elseif (Test-Path -LiteralPath $marker) {
+    Remove-Item -LiteralPath $marker
+}
+
+$legacy = Join-Path ([Environment]::GetFolderPath('Startup')) 'Codex Usage Monitor.lnk'
+if (Test-Path -LiteralPath $legacy) {
+    $shell = New-Object -ComObject WScript.Shell
+    $shortcut = $shell.CreateShortcut($legacy)
+    if ($shortcut.TargetPath -eq $pythonw -and $shortcut.Arguments.Contains('windows_autostart.py')) {
+        Remove-Item -LiteralPath $legacy
+    }
+}
+
+if ($task -or $env:CODEX_MONITOR_ARGUMENTS) {
+    $deadline = [DateTime]::UtcNow.AddSeconds(20)
+    while ((Get-ScheduledTask -TaskPath '\\' -TaskName $name).State -eq 'Running') {
+        if ([DateTime]::UtcNow -ge $deadline) { throw 'The previous monitor helper is still stopping.' }
+        Start-Sleep -Milliseconds 250
+    }
+    if ($env:CODEX_MONITOR_ARGUMENTS) {
+        Start-ScheduledTask -TaskPath '\\' -TaskName $name
+    } else {
+        Unregister-ScheduledTask -TaskPath '\\' -TaskName $name -Confirm:$false
+    }
+}
+"""
 
 
 def shortcut_path(folder):
@@ -93,28 +146,14 @@ def set_autostart(app=None):
 
     root = state_directory()
     pythonw = root / 'venv' / 'Scripts' / 'pythonw.exe'
-    link = shortcut_path('Startup')
-    if app is not None:
-        arguments = ['-B', str(app / 'windows_autostart.py'), '--startup-link', str(link)]
-        create_shortcut(link, pythonw, root, arguments, 'Load the monitor when ChatGPT opens')
-        subprocess.Popen([str(pythonw), *arguments], cwd=root)
-    else:
-        powershell("""
-            $link = $env:CODEX_MONITOR_LINK
-            if (Test-Path -LiteralPath $link) {
-                $shell = New-Object -ComObject WScript.Shell
-                $existing = $shell.CreateShortcut($link)
-                if ($existing.TargetPath -ne $env:CODEX_MONITOR_PYTHONW -or
-                    !$existing.Arguments.Contains('windows_autostart.py')) {
-                    throw 'The startup shortcut is already used by another application.'
-                }
-                Remove-Item -LiteralPath $link
-            }
-        """, env={
-            **os.environ,
-            'CODEX_MONITOR_LINK': str(link),
-            'CODEX_MONITOR_PYTHONW': str(pythonw),
-        })
+    arguments = subprocess.list2cmdline(['-B', str(app / 'windows_autostart.py')]) if app else ''
+    powershell(AUTOSTART_SCRIPT, timeout=40, env={
+        **os.environ,
+        'CODEX_MONITOR_PYTHONW': str(pythonw),
+        'CODEX_MONITOR_ARGUMENTS': arguments,
+        'CODEX_MONITOR_APP_DIR': str(root),
+        'CODEX_MONITOR_ENABLED_FILE': str(root / 'autostart-enabled'),
+    })
 
 
 def main():

@@ -1,5 +1,4 @@
 """Load the monitor after a fresh launch from the original Windows app icon."""
-import argparse
 import errno
 from pathlib import Path
 import os
@@ -12,7 +11,7 @@ import psutil
 
 from metrics import recent_rollout_activity
 from monitor import STATE_DIR, chatgpt_pids, launch, lock_monitor, running_debug_port, tr
-from windows_app import executable
+from windows_app import executable, launch as launch_desktop
 from windows_input import StartupInput, foreground_pid, last_input, request_quit
 
 
@@ -23,23 +22,27 @@ QUIT_TIMEOUT = 15
 POLL = 0.6
 
 
-def shortcut_stamp(shortcut):
+def enabled_generation(marker):
     try:
-        return shortcut.stat().st_mtime_ns
+        return marker.read_bytes()
     except FileNotFoundError:
         return None
 
 
 def try_reopen(process, keep_running):
     deadline = time.monotonic() + QUIT_TIMEOUT
-    while keep_running() and time.monotonic() < deadline:
+    while time.monotonic() < deadline:
         try:
             process.wait(timeout=POLL)
         except psutil.TimeoutExpired:
             continue
-        if not chatgpt_pids() and keep_running():
-            launch()
-            print(tr('已打开 ChatGPT 并启用用量监控。', 'Reopened ChatGPT with usage monitoring enabled.'))
+        if not chatgpt_pids():
+            if keep_running():
+                launch()
+                print(tr('已打开 ChatGPT 并启用用量监控。', 'Reopened ChatGPT with usage monitoring enabled.'))
+            else:
+                # Complete the reopen if the helper was disabled after sending Ctrl+Q.
+                launch_desktop()
         return
     if keep_running():
         print(tr('ChatGPT 未在等待时间内退出。', 'ChatGPT remained open after the quit request.'))
@@ -138,15 +141,13 @@ def supervise(keep_running):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--startup-link', type=Path, required=True)
-    shortcut = parser.parse_args().startup_link
-    stamp = shortcut_stamp(shortcut)
-    if stamp is None:
+    marker = STATE_DIR / 'autostart-enabled'
+    generation = enabled_generation(marker)
+    if generation is None:
         return
 
     def keep_running():
-        return shortcut_stamp(shortcut) == stamp
+        return enabled_generation(marker) == generation
 
     with (STATE_DIR / 'autostart.log').open('a', encoding='utf-8', buffering=1) as log:
         with redirect_stdout(log), redirect_stderr(log), (STATE_DIR / 'autostart.lock').open('a') as lock:

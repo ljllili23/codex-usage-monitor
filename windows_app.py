@@ -14,12 +14,12 @@ def is_chinese_locale():
     return ctypes.windll.kernel32.GetUserDefaultUILanguage() & 0x3ff == 0x04
 
 
-def powershell(script, *, env=None):
+def powershell(script, *, env=None, timeout=20):
     shell = Path(os.environ['SystemRoot']) / 'System32' / 'WindowsPowerShell' / 'v1.0' / 'powershell.exe'
     command = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ErrorActionPreference = 'Stop'; " + script
     result = subprocess.run(
         [str(shell), '-NoProfile', '-NonInteractive', '-Command', command],
-        env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=20,
+        env=env, capture_output=True, encoding='utf-8', errors='replace', timeout=timeout,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
     if result.returncode:

@@ -39,7 +39,7 @@ The installer creates a dedicated Python environment in `%LOCALAPPDATA%\Codex Us
 py -3 .\install_windows.py --enable-autostart
 ```
 
-Use the original **ChatGPT** icon in Start or on the taskbar. A helper starts at Windows sign-in and waits for a fresh foreground launch. The app may briefly quit and reopen to enable the titlebar. Clicks and scrolling delay the restart. Keyboard activity in ChatGPT or a Codex session write skips the restart. An ordinary ChatGPT session already open at installation can finish before you quit with `Ctrl+Q` and open it from the original icon.
+Use the original **ChatGPT** icon in Start or on the taskbar. Windows Task Scheduler starts a per-user helper at sign-in. It stays available after ChatGPT quits and waits for the next fresh foreground launch. The app may briefly quit and reopen to enable the titlebar. Clicks and scrolling delay the restart. Keyboard activity in ChatGPT or a Codex session write skips the restart. An ordinary ChatGPT session already open at installation can finish before you quit with `Ctrl+Q` and open it from the original icon.
 
 Use `py -3 .\install_windows.py --disable-autostart` to stop automatic loading. Startup logs are in `%LOCALAPPDATA%\Codex Usage Monitor\autostart.log`.
 

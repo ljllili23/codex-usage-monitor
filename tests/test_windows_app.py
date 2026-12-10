@@ -106,6 +106,14 @@ class WindowsAppTest(unittest.TestCase):
             windows_autostart.try_reopen(process, lambda: True)
             launch.assert_not_called()
 
+    def test_finishes_an_in_flight_reopen_when_automatic_loading_is_disabled(self):
+        with patch('windows_autostart.chatgpt_pids', return_value=set()), \
+                patch('windows_autostart.launch') as debug_launch, \
+                patch('windows_autostart.launch_desktop') as normal_launch:
+            windows_autostart.try_reopen(Mock(), lambda: False)
+            normal_launch.assert_called_once_with()
+            debug_launch.assert_not_called()
+
     def test_ignores_renderer_processes_and_other_installations(self):
         app = Path(r'C:\Program Files\WindowsApps\OpenAI.Codex\app\ChatGPT.exe')
         processes = [SimpleNamespace(pid=pid, info={'name': 'ChatGPT.exe'}) for pid in (100, 200, 300)]
