@@ -16,12 +16,12 @@ The monitor reads local Codex rollout records and SQLite session metadata (`~/.c
 
 - **Session header badges**: active model & reasoning effort, workspace folder & git branch, compaction count, and approval/sandbox policy.
 - **Overview**: generation speed, time to first token (TTFT), weighted average speed, model call count, cache hit rate, subagent summary, context window cache split, and recorded account quota windows.
-- **Usage**: Antigravity-style unified analytics with a scope pill bar (**`Session`**, **`Today`**, **`24h`**, **`7d`**, **`14d`**, **`30d`**, **`All`**), Hero summary (`Total Tokens`, `Cache Hit Rate`, orange/blue/teal `New Input` / `Cache Read` / `Output` stacked bar), interactive smooth SVG **Usage Trend** area chart (peak badge + hover crosshair), and segmented breakdown (**`Token` / `Models` / `Subagents` / `Tools`** in Session mode; **`Models` / `Workspaces` / `Sessions`** sorted by tokens or sessions in cross-session mode).
-- **Steps**: Antigravity-style segmented **`Calls`** table (`#`, `Model`, `Speed / Span`, `Ctx / Think / Reply`, green `Cache %`), **`Steps`** list with command/MCP target labels and failed markers, and **`Turns`** timing table.
+- **Usage**: Antigravity-style unified analytics with a scope pill bar (**`Session`**, **`Today`**, **`24h`**, **`7d`**, **`14d`**, **`30d`**, **`All`**), Hero summary (`Total Tokens`, `Est. Cost` from official OpenAI API rates, `Cache Hit Rate`, orange/blue/teal `New Input` / `Cache Read` / `Output` stacked bar), interactive smooth SVG **Usage Trend** area chart (peak badge + hover crosshair), and segmented breakdown (**`Token` / `Models` / `Subagents` / `Tools`** in Session mode; **`Models` / `Workspaces` / `Sessions`** sorted by tokens, cost, or sessions in cross-session mode).
+- **Steps**: Antigravity-style segmented **`Calls`** table (`#`, `Model`, `Speed / Span`, `Ctx / Think / Reply`, green `Cache %`, `Cost`), **`Steps`** list with command/MCP target labels and failed markers, and **`Turns`** timing table.
 
 Generation speed is estimated from completed output segments, and the chat average is weighted by segment duration. Context occupancy uses the latest recorded input token count and context window, with a cached and uncached split when available.
 
-Quota figures are account-level snapshots with their recorded time and reset time. Exact billing is not inferred when models do not have public per-token pricing in local records.
+Quota figures are account-level snapshots with their recorded time and reset time. Estimated API costs are calculated per request from published OpenAI API standard rates (uncached input, cached input, and output/reasoning); unrecognized models show `—`.
 
 ## Requirements and installation
 

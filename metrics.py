@@ -12,6 +12,48 @@ import time
 
 _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\Z")
 _HISTORY_LIMIT = 30
+# Official OpenAI API pricing per 1M tokens: (input, cached_input, output)
+_MODEL_PRICING = (
+    ("gpt-6.2-astra", (8.00, 0.40, 40.00)),
+    ("gpt-6-astra", (10.00, 1.00, 50.00)),
+    ("gpt-6.2-sol", (2.00, 0.10, 10.00)),
+    ("gpt-6.1-sol", (2.00, 0.10, 10.00)),
+    ("gpt-6.1-terra", (1.00, 0.05, 5.00)),
+    ("gpt-6-luna", (0.10, 0.01, 0.50)),
+    ("gpt-5.6-luna", (0.40, 0.04, 2.40)),
+    ("gpt-5.4-mini", (0.75, 0.075, 4.50)),
+    ("gpt-5.4", (2.50, 0.25, 15.00)),
+    ("gpt-5.3-codex", (1.75, 0.175, 14.00)),
+    ("gpt-5.2", (1.75, 0.175, 14.00)),
+    ("gpt-5-mini", (0.25, 0.025, 2.00)),
+    ("gpt-5.1", (1.25, 0.125, 10.00)),
+    ("gpt-5", (1.25, 0.125, 10.00)),
+)
+
+
+def _lookup_pricing(model_name, input_tokens=0):
+    if not isinstance(model_name, str) or not model_name:
+        return None
+    norm = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model_name.strip().lower())
+    for prefix, rates in _MODEL_PRICING:
+        if norm == prefix or norm.startswith(prefix + "-"):
+            if prefix == "gpt-5.4" and isinstance(input_tokens, (int, float)) and input_tokens > 272_000:
+                return (5.00, 0.50, 22.50)
+            return rates
+    return None
+
+
+def _estimate_cost(model_name, inp, cached, out):
+    if not _number(inp) or inp < 0:
+        return None
+    rates = _lookup_pricing(model_name, inp)
+    if rates is None:
+        return None
+    cached_n = min(inp, max(0, cached)) if _number(cached) else 0
+    uncached_n = max(0, inp - cached_n)
+    out_n = out if _number(out) and out >= 0 else 0
+    r_in, r_cached, r_out = rates
+    return round((uncached_n * r_in + cached_n * r_cached + out_n * r_out) / 1_000_000.0, 6)
 
 
 def _timestamp(value):
@@ -54,7 +96,7 @@ class SessionMetrics:
                            "latest": None, "totals": None, "rate_limits": None,
                            "meta": {"model": None, "effort": None, "cwd": None,
                                     "sandbox": None, "approval": None, "git_branch": None, "compactions": 0},
-                           "request_count": 0, "requests": [], "models": {}, "tools": {},
+                           "cost": None, "request_count": 0, "requests": [], "models": {}, "tools": {},
                            "subagents": {"count": 0, "tokens_used": 0, "items": []},
                            "history": None,
                            "steps": [], "step_count": 0, "turn_count": 0, "turns": []}}
@@ -208,6 +250,8 @@ class SessionMetrics:
                     p_agg = {}
                     s_list = []
                     u_in = u_cached = u_out = u_reason = u_cov = 0
+                    u_cost = 0.0
+                    has_cost = False
                     t_map = {}
 
                     effective_mode = mode
@@ -216,15 +260,17 @@ class SessionMetrics:
                         effective_mode = "daily" if span_days <= 45 else "weekly"
 
                     for tid, title, model, cwd, tok, upd, rp in filtered:
-                        mb = m_agg.setdefault(model, {"name": model, "sessions": 0, "tokens": 0})
+                        mb = m_agg.setdefault(model, {"name": model, "sessions": 0, "tokens": 0, "cost": None})
                         mb["sessions"] += 1
                         mb["tokens"] += tok
+                        pb = None
                         if cwd:
-                            pb = p_agg.setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0})
+                            pb = p_agg.setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0, "cost": None})
                             pb["sessions"] += 1
                             pb["tokens"] += tok
+                        sess_entry = {"id": tid, "title": (title or model)[:64], "model": model, "tokens": tok, "cost": None, "updated_at": upd}
                         if tok > 0:
-                            s_list.append({"id": tid, "title": (title or model)[:64], "model": model, "tokens": tok, "updated_at": upd})
+                            s_list.append(sess_entry)
                         if rp and tok > 0:
                             tu = self._read_rollout_tail(rp)
                             if tu:
@@ -233,6 +279,14 @@ class SessionMetrics:
                                 u_out += tu["output"]
                                 u_reason += tu["reasoning"]
                                 u_cov += tok
+                                scost = _estimate_cost(model, tu["input"], tu["cached"], tu["output"])
+                                if scost is not None:
+                                    u_cost += scost
+                                    has_cost = True
+                                    sess_entry["cost"] = round(scost, 4)
+                                    mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
+                                    if pb is not None:
+                                        pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
 
                         if upd > 0:
                             dt = datetime.fromtimestamp(upd)
@@ -275,7 +329,8 @@ class SessionMetrics:
                     top_sessions = sorted(s_list, key=lambda x: x["tokens"], reverse=True)[:10]
                     coverage = round(u_cov / tot_tokens, 3) if tot_tokens > 0 else 0.0
                     breakdown = (
-                        {"input": u_in, "cached": u_cached, "output": u_out, "reasoning": u_reason, "coverage": coverage}
+                        {"input": u_in, "cached": u_cached, "output": u_out, "reasoning": u_reason,
+                         "cost": round(u_cost, 4) if has_cost else None, "coverage": coverage}
                         if u_in > 0 else None
                     )
                     return {
@@ -432,23 +487,28 @@ class SessionMetrics:
                 dur_ms = int(round((timestamp - anchor) * 1000)) if _number(timestamp) and _number(anchor) and timestamp >= anchor else None
                 if _number(timestamp):
                     state["req_anchor_ts"] = timestamp
+                call_cost = _estimate_cost(model_name, usage.get("input"), usage.get("cached"), usage.get("output"))
                 detail["requests"].insert(0, {
                     "seq": detail["request_count"],
                     "ts": timestamp,
                     "model": model_name,
                     "duration_ms": dur_ms,
                     "speed": None,
+                    "cost": call_cost,
                     "input": usage.get("input"),
                     "cached": usage.get("cached"),
                     "output": usage.get("output"),
                     "reasoning": usage.get("reasoning"),
                 })
                 del detail["requests"][50:]
-                bucket = detail["models"].setdefault(model_name, {"requests": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0})
+                bucket = detail["models"].setdefault(model_name, {"requests": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0, "cost": None})
                 bucket["requests"] += 1
                 for k in ("input", "cached", "output", "reasoning"):
                     if _number(usage.get(k)):
                         bucket[k] += usage[k]
+                if call_cost is not None:
+                    bucket["cost"] = round((bucket["cost"] or 0.0) + call_cost, 6)
+                    detail["cost"] = round((detail["cost"] or 0.0) + call_cost, 6)
             return
         if kind == "response_item":
             if payload.get("type") in ("custom_tool_call", "function_call"):

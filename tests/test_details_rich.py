@@ -156,6 +156,8 @@ class RichMetricsTest(unittest.TestCase):
             self.assertEqual(detail['meta']['approval'], 'on-request')
             self.assertEqual(detail['meta']['compactions'], 1)
             self.assertEqual(detail['request_count'], 1)
+            self.assertAlmostEqual(detail['cost'], 0.0145, places=4)
+            self.assertAlmostEqual(detail['requests'][0]['cost'], 0.0145, places=4)
             self.assertEqual(detail['models']['gpt-5.4']['requests'], 1)
             self.assertEqual(detail['models']['gpt-5.4']['cached'], 8000)
             self.assertEqual(detail['tools']['exec_command'], 1)
@@ -209,13 +211,14 @@ class RichDetailsUiTest(unittest.TestCase):
                     'git_branch': 'main',
                     'compactions': 2,
                 },
+                'cost': 0.053,
                 'request_count': 3,
                 'requests': [
-                    {'seq': 2, 'ts': '2026-12-10T10:00:05Z', 'model': 'gpt-5.4', 'speed': 42.5, 'duration_ms': 1400, 'input': 25000, 'cached': 20000, 'output': 600, 'reasoning': 150},
-                    {'seq': 1, 'ts': '2026-12-10T10:00:01Z', 'model': 'gpt-5.4', 'speed': 39.0, 'duration_ms': 900, 'input': 15000, 'cached': 12000, 'output': 400, 'reasoning': 100},
+                    {'seq': 2, 'ts': '2026-12-10T10:00:05Z', 'model': 'gpt-5.4', 'speed': 42.5, 'duration_ms': 1400, 'cost': 0.0265, 'input': 25000, 'cached': 20000, 'output': 600, 'reasoning': 150},
+                    {'seq': 1, 'ts': '2026-12-10T10:00:01Z', 'model': 'gpt-5.4', 'speed': 39.0, 'duration_ms': 900, 'cost': 0.0165, 'input': 15000, 'cached': 12000, 'output': 400, 'reasoning': 100},
                 ],
                 'models': {
-                    'gpt-5.4': {'requests': 3, 'input': 50000, 'cached': 40000, 'output': 1200, 'reasoning': 300},
+                    'gpt-5.4': {'requests': 3, 'input': 50000, 'cached': 40000, 'output': 1200, 'reasoning': 300, 'cost': 0.053},
                 },
                 'tools': {'exec_command': 5, 'github:get_pull_request': 2},
                 'subagents': {
@@ -287,6 +290,8 @@ class RichDetailsUiTest(unittest.TestCase):
 
             panel.get_by_role('tab', name='Usage').click()
             usage_text = panel.inner_text()
+            self.assertIn('Est. Cost', usage_text)
+            self.assertIn('$0.053', usage_text)
             self.assertIn('Cache Hit Rate', usage_text)
             self.assertIn('New Input', usage_text)
             self.assertIn('Usage Trend', usage_text)
@@ -317,6 +322,9 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('42.5 tok/s', calls_text)
             self.assertIn('25.0k / 150 / 600', calls_text)
             self.assertIn('80.0%', calls_text)
+            self.assertIn('$0.026', calls_text)
+            glider_tf = panel.locator('.session-tab-glider').evaluate('el => el.style.transform')
+            self.assertIn('200%', glider_tf)
             panel.get_by_role('button', name='Steps (1)').click()
             steps_text = panel.inner_text()
             self.assertIn('pytest -q', steps_text)

@@ -21,16 +21,32 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         transition: background-color 120ms ease-out, color 120ms ease-out; }
       .session-close:hover { background: var(--ct-hover); color: inherit; }
       .session-detail :focus-visible { outline: 1px solid var(--ct-context); outline-offset: -1px; }
-      .session-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px;
-        margin: 0 14px; padding: 3px; border-radius: 10px; background: var(--ct-fill); border: 1px solid var(--ct-rule); }
-      .session-tab { position: relative; padding: 5px 8px; border-radius: 7px; white-space: nowrap;
-        color: var(--ct-muted); font-size: 12px; font-weight: 500; text-align: center;
-        transition: background-color 120ms ease-out, color 120ms ease-out; }
-      .session-tab:hover { color: inherit; background: var(--ct-hover); }
-      .session-tab[aria-selected="true"] { color: inherit; font-weight: 620; background: var(--ct-elevated);
-        box-shadow: 0 1px 3px rgb(0 0 0 / .14); }
+      .session-tabs { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px;
+        margin: 0 14px; padding: 3px; border-radius: 999px; background: var(--ct-fill); border: 1px solid var(--ct-rule); }
+      .session-tab-glider { position: absolute; left: 3px; top: 3px; bottom: 3px; width: calc((100% - 14px) / 3);
+        border-radius: 999px; pointer-events: none; box-sizing: border-box;
+        background: light-dark(color-mix(in srgb, #2563eb 12%, #ffffff), color-mix(in srgb, #3b82f6 22%, #1d2638));
+        border: 1px solid light-dark(color-mix(in srgb, #2563eb 28%, transparent), color-mix(in srgb, #60a5fa 32%, transparent));
+        box-shadow: light-dark(0 1px 4px rgb(37 99 235 / .12), 0 1px 6px rgb(0 0 0 / .28));
+        transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+      .session-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+        padding: 5px 8px; border-radius: 999px; white-space: nowrap; color: var(--ct-muted); font-size: 12px; font-weight: 520;
+        transition: color 180ms ease-out; }
+      .session-tab svg { flex-shrink: 0; opacity: .82; transition: opacity 180ms ease-out; }
+      .session-tab:hover { color: inherit; }
+      .session-tab[aria-selected="true"] { color: light-dark(#1d4ed8, #93c5fd); font-weight: 620; }
+      .session-tab[aria-selected="true"] svg { opacity: 1; }
+      .tab-badge { font-size: 11px; opacity: .85; font-weight: 540; }
       .session-page { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
       .session-page[hidden] { display: none; }
+      @keyframes ct-slide-right { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
+      @keyframes ct-slide-left { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: translateX(0); } }
+      .session-page.slide-right { animation: ct-slide-right 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+      .session-page.slide-left { animation: ct-slide-left 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+      @media (prefers-reduced-motion: reduce) {
+        .session-tab-glider { transition: none; }
+        .session-page.slide-right, .session-page.slide-left { animation: none; }
+      }
       .session-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
       .session-summary-sub { gap: 6px; }
       .session-stat { min-width: 0; padding: 10px 10px; background: var(--ct-elevated);
@@ -139,6 +155,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .calls-table .col-seq { color: var(--ct-muted); text-align: left; white-space: nowrap; }
       .calls-table .col-spd { font-weight: 640; }
       .calls-table .col-cache { color: var(--ct-speed); font-weight: 620; }
+      .calls-table .col-cost { color: inherit; font-weight: 560; }
       .session-step-scroll.tall { max-height: 360px; }
       .session-bars { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
       .session-bar-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 11px; }
@@ -163,9 +180,19 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         <button class="session-close" type="button" aria-label="${t('关闭详情', 'Close details')}">×</button>
       </header>
       <div class="session-tabs" role="tablist" aria-label="${t('会话详情', 'Session details')}">
-        <button class="session-tab" id="ct-tab-overview" type="button" role="tab" aria-controls="ct-page-overview" aria-selected="true">${t('概览', 'Overview')}</button>
-        <button class="session-tab" id="ct-tab-usage" type="button" role="tab" aria-controls="ct-page-usage" aria-selected="false" tabindex="-1">${t('用量', 'Usage')}</button>
-        <button class="session-tab" id="ct-tab-steps" type="button" role="tab" aria-controls="ct-page-steps" aria-selected="false" tabindex="-1">${t('步骤', 'Steps')}</button>
+        <span class="session-tab-glider" aria-hidden="true"></span>
+        <button class="session-tab" id="ct-tab-overview" type="button" role="tab" aria-controls="ct-page-overview" aria-selected="true">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8h2.6l1.7-4.5 2.4 9 2-5.5 1.3 1H14.5"/></svg>
+          <span>${t('概览', 'Overview')}</span>
+        </button>
+        <button class="session-tab" id="ct-tab-usage" type="button" role="tab" aria-controls="ct-page-usage" aria-selected="false" tabindex="-1">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M3.5 13V8.5M8 13V3.5M12.5 13V6.5"/></svg>
+          <span>${t('用量', 'Usage')}</span>
+        </button>
+        <button class="session-tab" id="ct-tab-steps" type="button" role="tab" aria-controls="ct-page-steps" aria-selected="false" aria-label="${t('步骤', 'Steps')}" tabindex="-1">
+          <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M2 6h12M6 6v7.5M2 9.8h12"/></svg>
+          <span>${t('步骤', 'Steps')}</span><span class="tab-badge" data-tab-steps-count></span>
+        </button>
       </div>
       <div class="session-page" id="ct-page-overview" role="tabpanel" aria-labelledby="ct-tab-overview">
         <div class="session-summary">
@@ -200,7 +227,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
           </div>
           <div class="hero-kpis">
             <div><div class="hero-kpi-lbl">${t('总 Token', 'Total Tokens')}</div><div class="hero-kpi-val"><span data-u-total>—</span><small data-u-count></small></div></div>
-            <div><div class="hero-kpi-lbl" data-u-mid-lbl>${t('推理 Token', 'Reasoning')}</div><div class="hero-kpi-val"><span data-u-mid>—</span></div></div>
+            <div><div class="hero-kpi-lbl" data-u-mid-lbl>${t('估算费用', 'Est. Cost')}</div><div class="hero-kpi-val accent"><span data-u-mid>—</span><small data-u-mid-sub></small></div></div>
             <div><div class="hero-kpi-lbl"><i class="dot-ca" aria-hidden="true"></i>${t('缓存命中率', 'Cache Hit Rate')}</div><div class="hero-kpi-val accent"><span data-u-hit>—</span><small data-u-hit-sub></small></div></div>
           </div>
           <div class="hero-split" data-u-split hidden>
@@ -233,7 +260,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
               <tbody data-usage-rows></tbody></table>
           </div>
           <div data-u-pane-models hidden>
-            <table class="session-table"><thead><tr><th scope="col">${t('模型', 'Model')}</th><th scope="col">${t('请求', 'Calls')}</th><th scope="col">${t('输入', 'Input')}</th><th scope="col">${t('输出', 'Output')}</th></tr></thead>
+            <table class="session-table"><thead><tr><th scope="col">${t('模型', 'Model')}</th><th scope="col">${t('请求', 'Calls')}</th><th scope="col">${t('输入', 'Input')}</th><th scope="col">${t('输出', 'Output')}</th><th scope="col">${t('费用', 'Cost')}</th></tr></thead>
               <tbody data-model-rows></tbody></table>
           </div>
           <div data-u-pane-subagents hidden>
@@ -251,7 +278,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
             <span class="session-note" data-s-count></span>
           </div>
           <div class="session-step-scroll tall" data-s-pane-calls hidden>
-            <table class="session-table calls-table"><thead><tr><th scope="col">#</th><th scope="col">${t('模型', 'Model')}</th><th scope="col">${t('速度', 'Speed')}</th><th scope="col">${t('上下文 / 思考 / 回复', 'Ctx / Think / Reply')}</th><th scope="col">${t('缓存', 'Cache')}</th></tr></thead><tbody data-request-rows></tbody></table>
+            <table class="session-table calls-table"><thead><tr><th scope="col">#</th><th scope="col">${t('模型', 'Model')}</th><th scope="col">${t('速度', 'Speed')}</th><th scope="col">${t('上下文 / 思考 / 回复', 'Ctx / Think / Reply')}</th><th scope="col">${t('缓存', 'Cache')}</th><th scope="col">${t('费用', 'Cost')}</th></tr></thead><tbody data-request-rows></tbody></table>
           </div>
           <div class="session-step-scroll tall" data-s-pane-steps hidden>
             <table class="session-table"><thead><tr><th scope="col">${t('类型', 'Type')}</th><th scope="col">${t('耗时', 'Duration')}</th><th scope="col">${t('记录 token', 'Tokens')}</th></tr></thead><tbody data-step-rows></tbody></table>
@@ -266,6 +293,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
   const panel = shadow.querySelector('.session-detail');
   const tabs = Array.from(panel.querySelectorAll('.session-tab'));
+  const glider = panel.querySelector('.session-tab-glider');
   const pages = Array.from(panel.querySelectorAll('.session-page'));
   const format = new Intl.NumberFormat(localeTag, { maximumFractionDigits: 0 });
   const dateFormat = new Intl.DateTimeFormat(localeTag, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -302,6 +330,13 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
     if (value >= 1e3) return `${(value / 1e3).toFixed(1)}k`;
     return number(value);
+  }
+
+  function usd(value) {
+    if (!Number.isFinite(value)) return '—';
+    if (value === 0) return '$0.00';
+    if (value < 1) return `$${value.toFixed(3)}`;
+    return `$${value.toFixed(2)}`;
   }
 
   function duration(value) {
@@ -593,10 +628,16 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
   function paintBarRows(items, totalTokens, showSessions = false) {
     const sorted = [...(items ?? [])].sort((a, b) => (
-      historySort === 'sessions' ? (b.sessions ?? 0) - (a.sessions ?? 0) : (b.tokens ?? 0) - (a.tokens ?? 0)
+      historySort === 'cost'
+        ? (b.cost ?? 0) - (a.cost ?? 0)
+        : historySort === 'sessions'
+          ? (b.sessions ?? 0) - (a.sessions ?? 0)
+          : (b.tokens ?? 0) - (a.tokens ?? 0)
     ));
     const denom = Math.max(1, sorted.reduce((acc, x) => acc + (x.tokens ?? 0), 0), totalTokens ?? 0);
-    const maxVal = Math.max(1, ...sorted.map(x => historySort === 'sessions' ? (x.sessions ?? 0) : (x.tokens ?? 0)));
+    const maxVal = Math.max(1, ...sorted.map(x => (
+      historySort === 'cost' ? (x.cost ?? 0) : historySort === 'sessions' ? (x.sessions ?? 0) : (x.tokens ?? 0)
+    )));
     query('[data-u-bars]').replaceChildren(...sorted.map(item => {
       const row = document.createElement('div');
       const head = document.createElement('div');
@@ -611,16 +652,17 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       const pctEl = document.createElement('span');
       pctEl.className = 'seg-pct';
       pctEl.textContent = `${pct}%`;
+      const costStr = Number.isFinite(item.cost) ? ` · ${usd(item.cost)}` : '';
       const metaText = showSessions
-        ? `${compact(item.tokens)}${item.model ? ` · ${item.model}` : ''}`
-        : `${compact(item.tokens)} · ${t(`${number(item.sessions)} 次`, `${number(item.sessions)}s`)}`;
+        ? `${compact(item.tokens)}${costStr}${item.model ? ` · ${item.model}` : ''}`
+        : `${compact(item.tokens)}${costStr} · ${t(`${number(item.sessions)} 次`, `${number(item.sessions)}s`)}`;
       val.append(pctEl, document.createTextNode(metaText));
       head.append(name, val);
       const track = document.createElement('div');
       track.className = 'session-bar-track';
       track.setAttribute('aria-hidden', 'true');
       const fill = document.createElement('i');
-      const curVal = historySort === 'sessions' ? (item.sessions ?? 0) : (item.tokens ?? 0);
+      const curVal = historySort === 'cost' ? (item.cost ?? 0) : historySort === 'sessions' ? (item.sessions ?? 0) : (item.tokens ?? 0);
       fill.style.width = `${Math.min(100, Math.round((100 * curVal) / maxVal))}%`;
       track.append(fill);
       row.append(head, track);
@@ -699,16 +741,25 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       const hasHero = hasTotals || Boolean(history);
       query('[data-usage-hero]').hidden = !hasHero;
       text('[data-usage-span]', t('当前聊天', 'Current Chat'));
-      text('[data-u-mid-lbl]', t('推理 Token', 'Reasoning'));
       if (hasTotals) {
         text('[data-u-total]', compact((totals.input ?? 0) + (totals.output ?? 0)));
         text('[data-u-count]', detail.request_count ? t(`${number(detail.request_count)} 次请求`, `${number(detail.request_count)} calls`) : '');
-        text('[data-u-mid]', compact(totals.reasoning));
+        if (Number.isFinite(detail.cost)) {
+          text('[data-u-mid-lbl]', t('估算费用', 'Est. Cost'));
+          text('[data-u-mid]', usd(detail.cost));
+          text('[data-u-mid-sub]', Number.isFinite(totals.reasoning) && totals.reasoning > 0 ? t(`推理 ${compact(totals.reasoning)}`, `${compact(totals.reasoning)} reason`) : '');
+        } else {
+          text('[data-u-mid-lbl]', t('推理 Token', 'Reasoning'));
+          text('[data-u-mid]', compact(totals.reasoning));
+          text('[data-u-mid-sub]', '');
+        }
         paintUsageHeroSplit(totals);
       } else {
+        text('[data-u-mid-lbl]', t('估算费用', 'Est. Cost'));
         text('[data-u-total]', '—');
         text('[data-u-count]', '');
         text('[data-u-mid]', '—');
+        text('[data-u-mid-sub]', '');
         paintUsageHeroSplit(null);
       }
 
@@ -769,8 +820,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         const hit = s.input > 0 && s.cached > 0 ? Math.round((100 * s.cached) / s.input) : null;
         const inCell = hit !== null ? cellWithSub(compact(s.input), t(`缓存 ${hit}%`, `${hit}% cached`)) : compact(s.input);
         const outCell = s.reasoning > 0 ? cellWithSub(compact(s.output), t(`推理 ${compact(s.reasoning)}`, `${compact(s.reasoning)} reason`)) : compact(s.output);
-        return [name, number(s.requests), inCell, outCell];
-      }), t('暂无模型记录', 'No model usage recorded'), 4);
+        return [name, number(s.requests), inCell, outCell, usd(s.cost)];
+      }), t('暂无模型记录', 'No model usage recorded'), 5);
 
       const statusLabels = { completed: t('已完成', 'Done'), closed: t('已关闭', 'Closed'), running: t('运行中', 'Running'), open: t('运行中', 'Open'), errored: t('失败', 'Failed') };
       fillRows('[data-subagent-rows]', subItems.map(item => [
@@ -798,10 +849,17 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const active = history[usageScope] ?? history.d30 ?? history.all ?? { sessions: 0, tokens: 0 };
     const rangeLabel = (ranges.find(([k]) => k === usageScope) ?? ranges[1])[1];
     text('[data-usage-span]', formatSpan(active.start_ts, active.end_ts));
-    text('[data-u-mid-lbl]', t('单会话均值', 'Avg / Session'));
     text('[data-u-total]', compact(active.tokens));
     text('[data-u-count]', t(`${number(active.sessions)} 会话`, `${number(active.sessions)} sessions`));
-    text('[data-u-mid]', active.sessions > 0 ? compact(Math.round((active.tokens ?? 0) / active.sessions)) : '—');
+    if (Number.isFinite(active.breakdown?.cost)) {
+      text('[data-u-mid-lbl]', t('估算费用', 'Est. Cost'));
+      text('[data-u-mid]', usd(active.breakdown.cost));
+      text('[data-u-mid-sub]', active.sessions > 0 ? t(`均值 ${compact(Math.round((active.tokens ?? 0) / active.sessions))}`, `Avg ${compact(Math.round((active.tokens ?? 0) / active.sessions))}`) : '');
+    } else {
+      text('[data-u-mid-lbl]', t('单会话均值', 'Avg / Session'));
+      text('[data-u-mid]', active.sessions > 0 ? compact(Math.round((active.tokens ?? 0) / active.sessions)) : '—');
+      text('[data-u-mid-sub]', '');
+    }
     paintUsageHeroSplit(active.breakdown, active.breakdown?.coverage);
 
     const kindLabel = active.trend_kind === 'hourly' ? t('小时', 'Hourly') : active.trend_kind === 'weekly' ? t('按周', 'Weekly') : t('按天', 'Daily');
@@ -835,7 +893,13 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         });
         return btn;
       }));
-      const sortOpts = historyDim === 'sessions' ? [] : [['tokens', 'Tokens'], ['sessions', t('会话数', 'Sessions')]];
+      const hasCostSort = (dims.find(([k]) => k === historyDim)?.[2] ?? []).some(x => Number.isFinite(x.cost));
+      const sortOpts = historyDim === 'sessions'
+        ? []
+        : hasCostSort
+          ? [['tokens', 'Tokens'], ['cost', t('费用', 'Cost')], ['sessions', t('会话数', 'Sessions')]]
+          : [['tokens', 'Tokens'], ['sessions', t('会话数', 'Sessions')]];
+      if (!sortOpts.some(([k]) => k === historySort)) historySort = 'tokens';
       query('[data-u-sorts]').hidden = sortOpts.length === 0;
       query('[data-u-sorts]').replaceChildren(...sortOpts.map(([k, lbl]) => {
         const btn = document.createElement('button');
@@ -857,6 +921,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   function render() {
     const detail = readings.detail ?? {};
     paintMeta(detail.meta);
+    const totalTabCount = detail.request_count || detail.step_count || 0;
+    text('[data-tab-steps-count]', totalTabCount ? `(${number(totalTabCount)})` : '');
     if (activeTab === 0) {
       text('[data-stat="speed"]', speed(readings.speed));
       text('[data-stat="ttft"]', Number.isFinite(readings.ttft_ms) ? `${(readings.ttft_ms / 1000).toFixed(1)} s` : '—');
@@ -914,7 +980,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
       const reqTbody = query('[data-request-rows]');
       if (!reqs.length) {
-        fillRows('[data-request-rows]', [], t('暂无模型调用记录', 'No model calls recorded'), 5);
+        fillRows('[data-request-rows]', [], t('暂无模型调用记录', 'No model calls recorded'), 6);
       } else {
         reqTbody.replaceChildren(...reqs.map((req, idx) => {
           const tr = document.createElement('tr');
@@ -941,7 +1007,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
           const hit = req.input > 0 && Number.isFinite(req.cached) ? ((100 * req.cached) / req.input).toFixed(1) : null;
           cCache.textContent = hit !== null ? `${hit}%` : '—';
 
-          tr.append(cSeq, cModel, cSpd, cTok, cCache);
+          const cCost = document.createElement('td');
+          cCost.className = 'col-cost';
+          cCost.textContent = usd(req.cost);
+
+          tr.append(cSeq, cModel, cSpd, cTok, cCache, cCost);
           return tr;
         }));
       }
@@ -976,11 +1046,18 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   }
 
   function select(index, focus = false) {
+    const prev = activeTab;
     activeTab = index;
+    glider.style.transform = `translateX(calc(${index * 100}% + ${index * 4}px))`;
     for (let i = 0; i < tabs.length; i += 1) {
       tabs[i].setAttribute('aria-selected', String(i === index));
       tabs[i].tabIndex = i === index ? 0 : -1;
+      pages[i].classList.remove('slide-right', 'slide-left');
       pages[i].hidden = i !== index;
+    }
+    if (index !== prev) {
+      void pages[index].offsetWidth;
+      pages[index].classList.add(index > prev ? 'slide-right' : 'slide-left');
     }
     render();
     panel.scrollTop = 0;
