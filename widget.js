@@ -2,7 +2,7 @@
   'use strict';
 
   const key = Symbol.for('local.codex.titlebar.metrics.v1');
-  const version = 17;
+  const version = 18;
   const previous = window[key];
   if (previous?.version === version) return previous.status();
 

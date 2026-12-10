@@ -870,91 +870,123 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       const cp1y = +Math.min(baseY, Math.max(topPad, p1.y + (p2.y - p0.y) / 6)).toFixed(2);
       const cp2x = +(p2.x - (p3.x - p1.x) / 6).toFixed(2);
       const cp2y = +Math.min(baseY, Math.max(topPad, p2.y - (p3.y - p1.y) / 6)).toFixed(2);
-      segs.push({ p1, p2, cp1x, cp1y, cp2x, cp2y });
+      segs.push({ x0: p1.x, y0: p1.y, cx1: cp1x, cy1: cp1y, cx2: cp2x, cy2: cp2y, x3: p2.x, y3: p2.y });
     }
     return segs;
   }
 
-  function buildSmoothAreaPaths(coords, baseY, topPad) {
-    if (!coords.length) return { dLine: '', dArea: '' };
-    const segs = splineSegments(coords, baseY, topPad);
-    let dLine = `M ${coords[0].x},${coords[0].y}`;
-    for (const { p2, cp1x, cp1y, cp2x, cp2y } of segs) {
-      dLine += ` C ${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p2.x},${p2.y}`;
+  function segsToPaths(segs, baseY) {
+    if (!segs.length) return { dLine: '', dArea: '' };
+    let dLine = `M ${segs[0].x0.toFixed(1)},${segs[0].y0.toFixed(1)}`;
+    for (const s of segs) {
+      dLine += ` C ${s.cx1.toFixed(1)},${s.cy1.toFixed(1)} ${s.cx2.toFixed(1)},${s.cy2.toFixed(1)} ${s.x3.toFixed(1)},${s.y3.toFixed(1)}`;
     }
-    const dArea = `${dLine} L ${coords[coords.length - 1].x},${baseY} L ${coords[0].x},${baseY} Z`;
+    const dArea = `${dLine} L ${segs[segs.length - 1].x3.toFixed(1)},${baseY} L ${segs[0].x0.toFixed(1)},${baseY} Z`;
     return { dLine, dArea };
   }
 
-  function sampleSplineGrid(coords, baseY, topPad, gridN = 64) {
-    const segs = splineSegments(coords, baseY, topPad);
-    if (!segs.length) return coords;
-    const dense = [];
-    for (const s of segs) {
-      const steps = 10;
-      for (let k = 0; k < steps; k += 1) {
-        const t = k / steps, inv = 1 - t;
-        const bx = inv ** 3 * s.p1.x + 3 * inv ** 2 * t * s.cp1x + 3 * inv * t ** 2 * s.cp2x + t ** 3 * s.p2.x;
-        const by = inv ** 3 * s.p1.y + 3 * inv ** 2 * t * s.cp1y + 3 * inv * t ** 2 * s.cp2y + t ** 3 * s.p2.y;
-        dense.push({ x: bx, y: by });
+  function solveSegParamForX(seg, targetX) {
+    if (targetX <= seg.x0) return 0;
+    if (targetX >= seg.x3) return 1;
+    let lo = 0, hi = 1;
+    for (let it = 0; it < 18; it += 1) {
+      const t = (lo + hi) * 0.5, inv = 1 - t;
+      const x = inv ** 3 * seg.x0 + 3 * inv ** 2 * t * seg.cx1 + 3 * inv * t ** 2 * seg.cx2 + t ** 3 * seg.x3;
+      if (x < targetX) lo = t; else hi = t;
+    }
+    return (lo + hi) * 0.5;
+  }
+
+  function splitCubicSegAt(seg, t) {
+    const lerp = (a, b) => a + (b - a) * t;
+    const x01 = lerp(seg.x0, seg.cx1), y01 = lerp(seg.y0, seg.cy1);
+    const x12 = lerp(seg.cx1, seg.cx2), y12 = lerp(seg.cy1, seg.cy2);
+    const x23 = lerp(seg.cx2, seg.x3), y23 = lerp(seg.cy2, seg.y3);
+    const x012 = lerp(x01, x12), y012 = lerp(y01, y12);
+    const x123 = lerp(x12, x23), y123 = lerp(y12, y23);
+    const xm = lerp(x012, x123), ym = lerp(y012, y123);
+    return [
+      { x0: seg.x0, y0: seg.y0, cx1: x01, cy1: y01, cx2: x012, cy2: y012, x3: xm, y3: ym },
+      { x0: xm, y0: ym, cx1: x123, cy1: y123, cx2: x23, cy2: y23, x3: seg.x3, y3: seg.y3 },
+    ];
+  }
+
+  function extractCubicSubseg(seg, xStart, xEnd) {
+    const t0 = solveSegParamForX(seg, xStart);
+    const t1 = solveSegParamForX(seg, xEnd);
+    const right = t0 <= 1e-6 ? seg : splitCubicSegAt(seg, t0)[1];
+    const rem = 1 - t0;
+    const localT1 = rem > 1e-8 ? Math.min(1, Math.max(0, (t1 - t0) / rem)) : 1;
+    const sub = localT1 >= 1 - 1e-6 ? { ...right } : splitCubicSegAt(right, localT1)[0];
+    sub.x0 = xStart;
+    sub.x3 = xEnd;
+    return sub;
+  }
+
+  function alignCubicChains(fromSegs, toSegs) {
+    const leftX = Math.min(fromSegs[0].x0, toSegs[0].x0);
+    const rightX = Math.max(fromSegs[fromSegs.length - 1].x3, toSegs[toSegs.length - 1].x3);
+    const raw = [leftX, rightX];
+    for (const s of fromSegs) raw.push(s.x0, s.x3);
+    for (const s of toSegs) raw.push(s.x0, s.x3);
+    raw.sort((a, b) => a - b);
+    const knots = [raw[0]];
+    for (let i = 1; i < raw.length; i += 1) {
+      if (raw[i] - knots[knots.length - 1] > 0.05) knots.push(raw[i]);
+    }
+    const sampleChain = chain => {
+      const res = [];
+      let idx = 0;
+      for (let k = 0; k < knots.length - 1; k += 1) {
+        const a = knots[k], b = knots[k + 1], mid = (a + b) * 0.5;
+        while (idx < chain.length - 1 && chain[idx].x3 < mid) idx += 1;
+        res.push(extractCubicSubseg(chain[idx], a, b));
       }
-    }
-    const last = coords[coords.length - 1];
-    dense.push({ x: last.x, y: last.y });
-    const leftX = coords[0].x, rightX = last.x;
-    const out = [];
-    let ptr = 0;
-    for (let k = 0; k < gridN; k += 1) {
-      const tx = leftX + (k / (gridN - 1)) * (rightX - leftX);
-      while (ptr < dense.length - 2 && dense[ptr + 1].x < tx) ptr += 1;
-      const a = dense[ptr], b = dense[Math.min(dense.length - 1, ptr + 1)];
-      const span = b.x - a.x;
-      const frac = span > 1e-6 ? Math.max(0, Math.min(1, (tx - a.x) / span)) : 0;
-      out.push({ x: +tx.toFixed(1), y: +(a.y + (b.y - a.y) * frac).toFixed(1) });
-    }
-    return out;
+      return res;
+    };
+    return [sampleChain(fromSegs), sampleChain(toSegs)];
   }
 
   function animateMorphPath(svg, areaPath, linePath, finalCoords, baseY, topPad, sig) {
     const prev = svgMorphCache.get(svg);
     if (prev?.raf) cancelAnimationFrame(prev.raf);
-    const gridN = 64;
-    const targetGrid = sampleSplineGrid(finalCoords, baseY, topPad, gridN);
-    const setGridPaths = grid => {
-      const dLine = grid.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x},${pt.y}`).join(' ');
-      const dArea = `${dLine} L ${grid[grid.length - 1].x},${baseY} L ${grid[0].x},${baseY} Z`;
+    const targetSegs = splineSegments(finalCoords, baseY, topPad);
+    const setPaths = segs => {
+      const { dLine, dArea } = segsToPaths(segs, baseY);
       areaPath.setAttribute('d', dArea);
       linePath.setAttribute('d', dLine);
     };
-    const startGrid = prev?.curGrid || prev?.grid;
-    if (!canAnimate() || !startGrid || startGrid.length !== gridN) {
-      const { dLine, dArea } = buildSmoothAreaPaths(finalCoords, baseY, topPad);
-      areaPath.setAttribute('d', dArea);
-      linePath.setAttribute('d', dLine);
-      svgMorphCache.set(svg, { grid: targetGrid, curGrid: targetGrid, sig, raf: 0 });
+    const startSegs = prev?.curSegs || prev?.segs;
+    if (!canAnimate() || !startSegs || !startSegs.length || !targetSegs.length) {
+      setPaths(targetSegs);
+      svgMorphCache.set(svg, { segs: targetSegs, curSegs: targetSegs, sig, raf: 0 });
       return;
     }
-    setGridPaths(startGrid);
+    const [alignedFrom, alignedTo] = alignCubicChains(startSegs, targetSegs);
+    const interpolateSegs = e => alignedFrom.map((a, i) => {
+      const b = alignedTo[i];
+      return {
+        x0: a.x0 + (b.x0 - a.x0) * e, y0: a.y0 + (b.y0 - a.y0) * e,
+        cx1: a.cx1 + (b.cx1 - a.cx1) * e, cy1: a.cy1 + (b.cy1 - a.cy1) * e,
+        cx2: a.cx2 + (b.cx2 - a.cx2) * e, cy2: a.cy2 + (b.cy2 - a.cy2) * e,
+        x3: a.x3 + (b.x3 - a.x3) * e, y3: a.y3 + (b.y3 - a.y3) * e,
+      };
+    });
+    setPaths(startSegs);
     const startTs = performance.now();
-    const state = { grid: targetGrid, curGrid: startGrid, sig, raf: 0 };
+    const state = { segs: targetSegs, curSegs: startSegs, sig, raf: 0 };
     svgMorphCache.set(svg, state);
     const step = now => {
       const raw = Math.min(1, (now - startTs) / 240);
       if (raw >= 1) {
         state.raf = 0;
-        state.curGrid = targetGrid;
-        const { dLine, dArea } = buildSmoothAreaPaths(finalCoords, baseY, topPad);
-        areaPath.setAttribute('d', dArea);
-        linePath.setAttribute('d', dLine);
+        state.curSegs = targetSegs;
+        setPaths(targetSegs);
         return;
       }
-      const e = evalCubicEase(raw);
-      const mid = targetGrid.map((pt, i) => ({
-        x: pt.x,
-        y: +(startGrid[i].y + (pt.y - startGrid[i].y) * e).toFixed(1),
-      }));
-      state.curGrid = mid;
-      setGridPaths(mid);
+      const cur = interpolateSegs(evalCubicEase(raw));
+      state.curSegs = cur;
+      setPaths(cur);
       state.raf = requestAnimationFrame(step);
     };
     state.raf = requestAnimationFrame(step);
