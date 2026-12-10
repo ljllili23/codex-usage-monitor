@@ -94,6 +94,30 @@ class WindowsAppTest(unittest.TestCase):
         event.data.keyboard.flags = 0
         self.assertEqual(windows_input.engagement(event), 'keyboard')
 
+    def test_raw_input_passes_received_win32_message_to_default_window_procedure(self):
+        window = windows_input.StartupInput()
+        window.window = 123
+        messages = iter((True, False))
+
+        def fill_message(message, *_):
+            if not next(messages):
+                return False
+            message._obj.hWnd = window.window
+            message._obj.message = windows_input.WM_INPUT
+            message._obj.wParam = 1
+            message._obj.lParam = 42
+            return True
+
+        def fill_input(_handle, _command, event, size, _header_size):
+            event._obj.header.type = 1
+            return size._obj.value
+
+        with patch.object(windows_input.WINDOWS, 'PeekMessageW', side_effect=fill_message), \
+                patch.object(windows_input.WINDOWS, 'GetRawInputData', side_effect=fill_input), \
+                patch.object(windows_input.WINDOWS, 'DefWindowProcW') as default:
+            self.assertEqual(window.poll(), 'keyboard')
+            default.assert_called_once_with(123, windows_input.WM_INPUT, 1, 42)
+
     def test_reopens_only_after_exit_and_when_no_other_window_launched(self):
         process = Mock()
         process.wait.side_effect = [psutil.TimeoutExpired(1), 0]

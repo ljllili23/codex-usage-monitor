@@ -120,7 +120,7 @@ class StartupInput:
                 if action == 'keyboard' or activity is None:
                     activity = action
             finally:
-                WINDOWS.DefWindowProcW(message.hwnd, message.message, message.wParam, message.lParam)
+                WINDOWS.DefWindowProcW(message.hWnd, message.message, message.wParam, message.lParam)
         return activity
 
 
