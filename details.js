@@ -114,11 +114,18 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .session-history-card em { display: block; margin-top: 2px; font-style: normal; color: var(--ct-muted); font-size: 10px; }
       .hero-head, .hero-split-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
       .hero-span { color: var(--ct-muted); font-size: 11px; font-weight: 550; }
-      .pill-switch { display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px;
+      .pill-switch { position: relative; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px;
         background: var(--ct-fill); border: 1px solid var(--ct-rule); }
-      .pill-switch button { margin: 0; border: 0; padding: 3px 8px; border-radius: 999px; background: transparent;
+      .pill-glider { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 999px; pointer-events: none; z-index: 0;
+        background: light-dark(color-mix(in srgb, #2563eb 13%, #ffffff), color-mix(in srgb, #3b82f6 24%, #1d2638));
+        box-shadow: inset 0 0 0 1px light-dark(color-mix(in srgb, #2563eb 28%, transparent), color-mix(in srgb, #60a5fa 32%, transparent));
+        transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out; }
+      .pill-switch.subtle .pill-glider {
+        background: light-dark(#ffffff, color-mix(in srgb, #ffffff 11%, var(--ct-elevated)));
+        box-shadow: light-dark(0 1px 3px rgb(0 0 0 / .14), inset 0 0 0 1px rgb(255 255 255 / .10), 0 1px 2px rgb(0 0 0 / .28)); }
+      .pill-switch button { position: relative; z-index: 1; margin: 0; border: 0; padding: 3px 8px; border-radius: 999px; background: transparent;
         color: var(--ct-muted); font: inherit; font-size: 10.5px; font-weight: 540; cursor: pointer;
-        transition: background-color 180ms ease-out, color 180ms ease-out, box-shadow 180ms ease-out; }
+        transition: color 180ms ease-out, background-color 180ms ease-out; }
       .pill-switch button:hover { color: inherit; }
       .pill-switch button[aria-pressed="true"] {
         background: light-dark(color-mix(in srgb, #2563eb 13%, #ffffff), color-mix(in srgb, #3b82f6 24%, #1d2638));
@@ -126,6 +133,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         box-shadow: inset 0 0 0 1px light-dark(color-mix(in srgb, #2563eb 28%, transparent), color-mix(in srgb, #60a5fa 32%, transparent)); }
       .pill-switch.subtle button[aria-pressed="true"] { background: var(--ct-elevated); color: inherit;
         box-shadow: light-dark(0 1px 3px rgb(0 0 0 / .12), 0 1px 2px rgb(0 0 0 / .24)); }
+      .pill-switch.has-glider button[aria-pressed="true"] { background: transparent; box-shadow: none; }
+      @keyframes ct-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+      @keyframes ct-fade { from { opacity: 0.45; } to { opacity: 1; } }
+      .usage-morph { animation: ct-fade 220ms ease-out; }
       .session-summary-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
       .session-summary-4 .session-stat { padding: 8px 9px; }
       .session-summary-4 .session-stat strong { margin-top: 3px; font-size: 13px; letter-spacing: -.15px; }
@@ -134,16 +145,53 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .stat-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; margin-top: 5px; }
       .stat-row strong { margin-top: 0; }
       .ov-spark { width: 54px; height: 20px; flex-shrink: 0; overflow: visible; }
-      .date-range-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+      .date-range-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; flex-wrap: wrap;
+        animation: ct-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1); }
       .date-range-bar[hidden] { display: none; }
       .date-input { padding: 3px 7px; border-radius: 7px; border: 1px solid var(--ct-rule); background: var(--ct-fill);
         color: inherit; font: inherit; font-size: 11px; color-scheme: light dark; }
       .date-sep { color: var(--ct-muted); font-size: 11px; }
-      .analytics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
-      .analytics-card { padding: 8px 10px; border-radius: 9px; background: var(--ct-fill); border: 1px solid var(--ct-rule); }
-      .analytics-card span { display: block; color: var(--ct-muted); font-size: 10px; }
-      .analytics-card strong { display: block; margin-top: 3px; font-size: 14px; font-weight: 660; }
-      .analytics-sub-head { margin: 12px 0 4px; font-size: 11px; font-weight: 600; color: var(--ct-muted); }
+      .analytics-strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; margin-top: 9px; }
+      .analytics-card { padding: 6px 8px; border-radius: 8px; background: var(--ct-fill); border: 1px solid var(--ct-rule); }
+      .analytics-card span { display: block; color: var(--ct-muted); font-size: 9.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .analytics-card strong { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 660; letter-spacing: -.15px; }
+      .a-card { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ct-rule); }
+      .a-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+      .a-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 630; }
+      .a-fit-svg { display: block; width: 100%; height: 118px; overflow: visible; cursor: crosshair; margin-top: 4px; }
+      .a-ci-band { fill: light-dark(#2563eb, #4f8ff7); fill-opacity: .14; stroke: light-dark(#2563eb, #4f8ff7); stroke-opacity: .24; stroke-width: .75; }
+      .a-fit-line { fill: none; stroke: light-dark(#2563eb, #4f8ff7); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .a-ols-line { stroke: var(--ct-muted); stroke-width: 1.1; stroke-dasharray: 3.5 3; opacity: .78; }
+      .a-dot { fill: light-dark(#2563eb, #60a5fa); fill-opacity: .45; }
+      .a-axis-txt { fill: var(--ct-muted); font-size: 9px; font-family: inherit; }
+      .a-fit-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 4px; font-size: 10px; color: var(--ct-muted); }
+      .a-leg { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .a-leg-item { display: inline-flex; align-items: center; gap: 4px; }
+      .a-leg-dot { width: 6px; height: 6px; border-radius: 999px; background: light-dark(#2563eb, #60a5fa); opacity: .7; }
+      .a-leg-line { width: 10px; height: 2px; border-radius: 1px; background: light-dark(#2563eb, #4f8ff7); }
+      .a-leg-ci { width: 9px; height: 6px; border-radius: 2px; background: light-dark(rgb(37 99 235 / .22), rgb(79 143 247 / .26)); border: 1px solid light-dark(rgb(37 99 235 / .45), rgb(79 143 247 / .45)); }
+      .a-leg-ols { width: 10px; border-top: 1.5px dashed var(--ct-muted); }
+      .a-models-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+      .smodel-card { padding: 8px 10px; border-radius: 9px; background: var(--ct-fill); border: 1px solid var(--ct-rule); }
+      .smodel-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
+      .smodel-name { font-weight: 620; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .smodel-right { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+      .smodel-pct { padding: 1px 6px; border-radius: 999px; font-size: 10px; font-weight: 620; color: var(--ct-speed);
+        background: color-mix(in srgb, var(--ct-speed) 14%, transparent); border: 1px solid color-mix(in srgb, var(--ct-speed) 28%, transparent); }
+      .smodel-bar { display: flex; height: 5px; margin: 6px 0; border-radius: 999px; background: var(--ct-rule); overflow: hidden; }
+      .smodel-bar-inner { display: flex; height: 100%; border-radius: 999px; overflow: hidden; transition: width 220ms ease-out; }
+      .smodel-bar-inner i { height: 100%; }
+      .s-reason { background: light-dark(#16a34a, #22c55e); }
+      .dot-re { background: light-dark(#16a34a, #22c55e); }
+      .smodel-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 10px; color: var(--ct-muted); }
+      .smodel-dots { display: inline-flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+      .smodel-dots span { display: inline-flex; align-items: center; gap: 3px; }
+      .smodel-dots i { width: 5.5px; height: 5.5px; border-radius: 999px; }
+      .smodel-empty { padding: 14px 0; text-align: center; color: var(--ct-muted); font-size: 11px; }
+      .analytics-sub-head { margin: 10px 0 4px; font-size: 11px; font-weight: 600; color: var(--ct-muted); }
+      @media (prefers-reduced-motion: reduce) {
+        .pill-glider, .session-tab-glider, .session-page.slide-right, .session-page.slide-left, .date-range-bar, .usage-morph { transition: none !important; animation: none !important; }
+      }
       .hero-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
       .hero-kpi-lbl { display: flex; align-items: center; gap: 5px; color: var(--ct-muted); font-size: 10.5px; }
       .hero-kpi-lbl i { width: 6px; height: 6px; border-radius: 999px; flex-shrink: 0; }
@@ -317,11 +365,54 @@ function createSessionDetails(shadow, trigger, isZh = false) {
             <table class="session-table"><thead><tr><th scope="col">${t('状态', 'Status')}</th><th scope="col">${t('耗时', 'Duration')}</th><th scope="col">${t('首 token', 'TTFT')}</th></tr></thead><tbody data-turn-rows></tbody></table>
           </div>
           <div data-s-pane-analytics hidden>
-            <div class="analytics-grid" data-s-analytics-kpis></div>
-            <div class="analytics-sub-head" data-s-mix-head hidden>${t('步骤类型分布', 'Step Breakdown')}</div>
-            <div class="session-bars" data-s-mix-bars></div>
-            <div class="analytics-sub-head" data-s-tools-head hidden>${t('工具调用频次', 'Top Tools')}</div>
-            <div class="session-tools" data-s-tools-chips></div>
+            <div class="analytics-strip" data-s-analytics-kpis></div>
+            <div class="a-card" data-a-line-card>
+              <div class="a-card-head">
+                <div class="a-card-title"><span>${t('会话走势', 'Session Trend')}</span><span class="session-badge" data-a-line-badge>—</span></div>
+                <div class="pill-switch subtle" role="group" aria-label="${t('走势指标', 'Trend metric')}" data-a-line-metrics></div>
+              </div>
+              <div class="trend-wrap" data-a-line-wrap>
+                <div class="trend-peak-row"><span class="trend-peak" data-a-line-peak hidden></span></div>
+                <svg class="trend-svg" viewBox="0 0 460 112" preserveAspectRatio="none" data-a-line-svg style="height:112px"></svg>
+                <div class="trend-x" data-a-line-axis></div>
+                <div class="trend-tip" data-a-line-tip hidden></div>
+              </div>
+              <div class="smodel-empty" data-a-line-empty hidden>${t('需至少 2 次调用展示走势', 'Needs at least 2 calls for session trend')}</div>
+            </div>
+            <div class="a-card" data-a-fit-card>
+              <div class="a-card-head">
+                <div class="a-card-title"><span>${t('趋势拟合', 'Trend Fit')}</span><span class="session-badge" data-a-fit-badge>—</span></div>
+                <div class="pill-switch subtle" role="group" aria-label="${t('拟合指标', 'Fit metric')}" data-a-fit-metrics></div>
+              </div>
+              <div data-a-fit-wrap>
+                <svg class="a-fit-svg" viewBox="0 0 460 118" data-a-fit-svg></svg>
+                <div class="a-fit-foot">
+                  <span class="a-leg">
+                    <span class="a-leg-item"><i class="a-leg-dot"></i>${t('观测值', 'Obs')}</span>
+                    <span class="a-leg-item"><i class="a-leg-line"></i>${t('LOESS 拟合', 'LOESS')}</span>
+                    <span class="a-leg-item"><i class="a-leg-ci"></i>95% CI</span>
+                    <span class="a-leg-item"><i class="a-leg-ols"></i>${t('OLS 线性', 'OLS')}</span>
+                  </span>
+                  <span data-a-fit-stats></span>
+                </div>
+              </div>
+              <div class="smodel-empty" data-a-fit-empty hidden>${t('暂无足够采样点生成回归拟合', 'Not enough samples for regression fit')}</div>
+            </div>
+            <div class="a-card" data-a-models-card hidden>
+              <div class="a-card-head">
+                <div class="a-card-title"><span>${t('模型总览', 'Models Summary')}</span></div>
+                <span class="session-note" data-a-models-meta></span>
+              </div>
+              <div class="a-models-list" data-a-models-list></div>
+            </div>
+            <div class="a-card" data-s-mix-card hidden>
+              <div class="analytics-sub-head" data-s-mix-head style="margin-top:0">${t('步骤类型分布', 'Step Breakdown')}</div>
+              <div class="session-bars" data-s-mix-bars></div>
+            </div>
+            <div class="a-card" data-s-tools-card hidden>
+              <div class="analytics-sub-head" data-s-tools-head style="margin-top:0">${t('工具调用频次', 'Top Tools')}</div>
+              <div class="session-tools" data-s-tools-chips></div>
+            </div>
           </div>
         </section>
       </div>
@@ -347,18 +438,36 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     ImageView: t('查看图片', 'Image'),
     ContextCompaction: t('压缩上下文', 'Compaction'),
   };
+  const STORE_KEY = 'codex-titlebar:ui-state:v1';
+  function loadUiState() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch { return {}; }
+  }
+  function saveUiState(patch) {
+    try {
+      const next = { ...loadUiState(), ...patch };
+      localStorage.setItem(STORE_KEY, JSON.stringify(next));
+    } catch {}
+  }
+  const savedUi = loadUiState();
   let readings = {};
-  let activeTab = 0;
-  let usageScope = 'session';
+  let activeTab = Number.isInteger(savedUi.activeTab) && savedUi.activeTab >= 0 && savedUi.activeTab < tabs.length ? savedUi.activeTab : 0;
+  let usageScope = typeof savedUi.usageScope === 'string' ? savedUi.usageScope : 'session';
   let customFrom = '';
   let customTo = '';
   let sessionDim = 'tokens';
-  let historyDim = 'models';
+  let historyDim = typeof savedUi.historyDim === 'string' ? savedUi.historyDim : 'models';
   let historySort = 'tokens';
-  let stepsDim = null;
+  let stepsDim = typeof savedUi.stepsDim === 'string' ? savedUi.stepsDim : null;
   let callsSort = 'latest';
+  let aLineMetric = typeof savedUi.aLineMetric === 'string' ? savedUi.aLineMetric : 'total';
+  let aFitMetric = typeof savedUi.aFitMetric === 'string' ? savedUi.aFitMetric : 'tps';
   let lastThread = null;
   let invoker = trigger;
+  const svgMorphCache = new WeakMap();
+  const canAnimate = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && typeof requestAnimationFrame === 'function';
   const query = selector => panel.querySelector(selector);
   const isOpen = () => panel.matches(':popover-open');
   const number = value => Number.isFinite(value) ? format.format(value) : '—';
@@ -626,7 +735,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       sessions, tokens,
       start_ts: Math.floor(aDt.getTime() / 1000),
       end_ts: Math.floor(bDt.getTime() / 1000) + 86399,
-      breakdown: cov > 0 ? { input, cached, output, cost: hasCost ? +cost.toFixed(4) : null, coverage: tokens > 0 ? Math.min(1, cov / tokens) : 0 } : null,
+      breakdown: (cov > 0 || hasCost) ? { input, cached, output, cost: hasCost ? +cost.toFixed(4) : null, coverage: tokens > 0 ? Math.min(1, cov / tokens) : 0 } : null,
       trend_kind: 'daily', trend, peak,
       top_models: [...modelsMap.values()].sort((x, y) => y.tokens - x.tokens).slice(0, 6),
       top_projects: [...projectsMap.values()].sort((x, y) => y.tokens - x.tokens).slice(0, 6),
@@ -675,46 +784,83 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     );
   }
 
-  function paintTrendSvg(pts, kindLabel, tagText, peak, countUnit) {
-    const section = query('[data-usage-trend-section]');
-    section.hidden = !pts || pts.length < 2;
-    if (section.hidden) return;
-    text('[data-u-trend-tag]', tagText);
-    const svg = query('[data-u-svg]');
-    const tip = query('[data-u-tip]');
-    tip.hidden = true;
-    text('[data-u-trend-meta]', t(`${kindLabel} (${pts.length} 点) · 悬停查看详情`, `${kindLabel} (${pts.length} pts) · Hover for details`));
-    const peakEl = query('[data-u-peak]');
-    peakEl.hidden = !peak;
-    if (peak) peakEl.textContent = t(`峰值 ${peak.label} · ${compact(peak.tokens)}`, `Peak ${peak.label} · ${compact(peak.tokens)}`);
-
-    const W = 480;
-    const H = 124;
-    const topPad = 10;
-    const baseY = H - 8;
-    const maxVal = Math.max(1, ...pts.map(p => p.tokens ?? 0));
-    const coords = pts.map((p, idx) => ({
-      x: pts.length === 1 ? W / 2 : +((idx * (W - 12)) / (pts.length - 1) + 6).toFixed(1),
-      y: +(baseY - ((p.tokens ?? 0) / maxVal) * (baseY - topPad)).toFixed(1),
-      ...p,
-    }));
-
-    const defs = svgEl('defs');
-    const grad = svgEl('linearGradient', { id: 'ct-trend-grad', x1: '0', y1: '0', x2: '0', y2: '1' });
-    grad.append(
-      svgEl('stop', { offset: '0%', 'stop-color': 'light-dark(#2563eb, #4f8ff7)', 'stop-opacity': '0.34' }),
-      svgEl('stop', { offset: '100%', 'stop-color': 'light-dark(#2563eb, #4f8ff7)', 'stop-opacity': '0.02' }),
-    );
-    defs.append(grad);
-
-    const children = [defs];
-    for (const frac of [0.25, 0.5, 0.75]) {
-      const gy = (topPad + (baseY - topPad) * frac).toFixed(1);
-      children.push(svgEl('line', {
-        x1: 0, y1: gy, x2: W, y2: gy, stroke: 'var(--ct-rule)', 'stroke-width': 1, 'stroke-dasharray': '3 3',
-      }));
+  function renderPillSwitch(container, options, activeKey, onPick) {
+    container.classList.add('has-glider');
+    const prevKeyStr = container.dataset.keys || '';
+    const nextKeyStr = options.map(([k]) => k).join('\x00');
+    let gliderEl = container.querySelector(':scope > .pill-glider');
+    let btnMap = new Map();
+    if (prevKeyStr !== nextKeyStr) {
+      gliderEl = document.createElement('span');
+      gliderEl.className = 'pill-glider';
+      gliderEl.setAttribute('aria-hidden', 'true');
+      const els = [gliderEl];
+      for (const [key, label] of options) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.key = key;
+        btn.textContent = label;
+        btn.setAttribute('aria-pressed', String(key === activeKey));
+        btn.addEventListener('click', () => {
+          if (btn.getAttribute('aria-pressed') === 'true') return;
+          onPick(key);
+        });
+        btnMap.set(key, btn);
+        els.push(btn);
+      }
+      container.replaceChildren(...els);
+      container.dataset.keys = nextKeyStr;
+    } else {
+      for (const btn of container.querySelectorAll(':scope > button[data-key]')) {
+        btnMap.set(btn.dataset.key, btn);
+      }
+      for (const [key, label] of options) {
+        const btn = btnMap.get(key);
+        if (!btn) continue;
+        if (btn.textContent !== label) btn.textContent = label;
+        btn.setAttribute('aria-pressed', String(key === activeKey));
+      }
     }
+    const placeGlider = () => {
+      const activeBtn = btnMap.get(activeKey);
+      if (!activeBtn || !gliderEl) return;
+      if (activeBtn.offsetWidth <= 0) {
+        gliderEl.style.opacity = '0';
+        container.classList.remove('has-glider');
+        return;
+      }
+      container.classList.add('has-glider');
+      gliderEl.style.opacity = '1';
+      gliderEl.style.width = `${activeBtn.offsetWidth}px`;
+      gliderEl.style.transform = `translateX(${activeBtn.offsetLeft}px)`;
+    };
+    if (prevKeyStr === nextKeyStr) {
+      placeGlider();
+    } else if (typeof requestAnimationFrame === 'function') {
+      const activeBtn = btnMap.get(activeKey);
+      if (activeBtn && activeBtn.offsetWidth > 0) placeGlider();
+      else if (gliderEl) gliderEl.style.opacity = '0';
+      requestAnimationFrame(placeGlider);
+    } else {
+      placeGlider();
+    }
+  }
 
+  function evalCubicEase(t) {
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 14; i += 1) {
+      const s = (lo + hi) * 0.5, inv = 1 - s;
+      const bx = 3 * inv * inv * s * 0.22 + 3 * inv * s * s * 0.36 + s * s * s;
+      if (bx < t) lo = s; else hi = s;
+    }
+    const s = (lo + hi) * 0.5, inv = 1 - s;
+    return 3 * inv * inv * s * 1 + 3 * inv * s * s * 1 + s * s * s;
+  }
+
+  function buildSmoothAreaPaths(coords, baseY, topPad) {
+    if (!coords.length) return { dLine: '', dArea: '' };
     let dLine = `M ${coords[0].x},${coords[0].y}`;
     for (let i = 0; i < coords.length - 1; i += 1) {
       const p0 = coords[Math.max(0, i - 1)];
@@ -728,8 +874,101 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       dLine += ` C ${cp1x},${cp1y} ${cp2x},${cp2y} ${p2.x},${p2.y}`;
     }
     const dArea = `${dLine} L ${coords[coords.length - 1].x},${baseY} L ${coords[0].x},${baseY} Z`;
-    children.push(svgEl('path', { d: dArea, fill: 'url(#ct-trend-grad)' }));
-    children.push(svgEl('path', { d: dLine, fill: 'none', stroke: 'light-dark(#2563eb, #4f8ff7)', 'stroke-width': 2.2, 'stroke-linecap': 'round' }));
+    return { dLine, dArea };
+  }
+
+  function resampleCurve(coords, gridN, leftX, rightX) {
+    const out = [];
+    for (let k = 0; k < gridN; k += 1) {
+      const u = gridN === 1 ? 0 : k / (gridN - 1);
+      const x = +(leftX + u * (rightX - leftX)).toFixed(1);
+      const pos = u * (coords.length - 1);
+      const idx = Math.min(coords.length - 2, Math.floor(pos));
+      const frac = pos - idx;
+      const y = +(coords[idx].y + (coords[Math.min(coords.length - 1, idx + 1)].y - coords[idx].y) * frac).toFixed(1);
+      out.push({ x, y });
+    }
+    return out;
+  }
+
+  function animateMorphPath(svg, areaPath, linePath, finalCoords, baseY, topPad) {
+    const prev = svgMorphCache.get(svg);
+    if (prev?.raf) cancelAnimationFrame(prev.raf);
+    const gridN = 48;
+    const leftX = finalCoords[0].x;
+    const rightX = finalCoords[finalCoords.length - 1].x;
+    const targetGrid = resampleCurve(finalCoords, gridN, leftX, rightX);
+    if (!canAnimate() || !prev?.grid || prev.grid.length !== gridN) {
+      const { dLine, dArea } = buildSmoothAreaPaths(finalCoords, baseY, topPad);
+      areaPath.setAttribute('d', dArea);
+      linePath.setAttribute('d', dLine);
+      svgMorphCache.set(svg, { grid: targetGrid, raf: 0 });
+      return;
+    }
+    const startGrid = prev.grid;
+    const startTs = performance.now();
+    const state = { grid: targetGrid, raf: 0 };
+    svgMorphCache.set(svg, state);
+    const step = now => {
+      const raw = Math.min(1, (now - startTs) / 240);
+      if (raw >= 1) {
+        state.raf = 0;
+        const { dLine, dArea } = buildSmoothAreaPaths(finalCoords, baseY, topPad);
+        areaPath.setAttribute('d', dArea);
+        linePath.setAttribute('d', dLine);
+        return;
+      }
+      const e = evalCubicEase(raw);
+      const mid = targetGrid.map((pt, i) => ({
+        x: pt.x,
+        y: +(startGrid[i].y + (pt.y - startGrid[i].y) * e).toFixed(1),
+      }));
+      const { dLine, dArea } = buildSmoothAreaPaths(mid, baseY, topPad);
+      areaPath.setAttribute('d', dArea);
+      linePath.setAttribute('d', dLine);
+      state.raf = requestAnimationFrame(step);
+    };
+    state.raf = requestAnimationFrame(step);
+  }
+
+  function renderAreaChart({ svg, axis, tip, peakEl, metaEl, gradId, W, H, pts, valKey = 'tokens', peak, metaText, formatPeak, formatTip }) {
+    if (!pts || pts.length < 2) {
+      svg.replaceChildren();
+      svgMorphCache.delete(svg);
+      return false;
+    }
+    tip.hidden = true;
+    if (metaEl && metaText !== undefined) metaEl.textContent = metaText;
+    if (peakEl) {
+      peakEl.hidden = !peak;
+      if (peak) peakEl.textContent = formatPeak(peak);
+    }
+    const topPad = 10, baseY = H - 8;
+    const vals = pts.map(p => (Number.isFinite(p[valKey]) ? p[valKey] : 0));
+    const minVal = Math.min(0, ...vals);
+    const maxVal = Math.max(1e-6, ...vals);
+    const span = Math.max(1e-6, maxVal - minVal);
+    const coords = pts.map((p, idx) => ({
+      ...p,
+      x: +((idx * (W - 12)) / (pts.length - 1) + 6).toFixed(1),
+      y: +(baseY - ((vals[idx] - minVal) / span) * (baseY - topPad)).toFixed(1),
+    }));
+
+    const defs = svgEl('defs');
+    const grad = svgEl('linearGradient', { id: gradId, x1: '0', y1: '0', x2: '0', y2: '1' });
+    grad.append(
+      svgEl('stop', { offset: '0%', 'stop-color': 'light-dark(#2563eb, #4f8ff7)', 'stop-opacity': '0.34' }),
+      svgEl('stop', { offset: '100%', 'stop-color': 'light-dark(#2563eb, #4f8ff7)', 'stop-opacity': '0.02' }),
+    );
+    defs.append(grad);
+    const children = [defs];
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const gy = (topPad + (baseY - topPad) * frac).toFixed(1);
+      children.push(svgEl('line', { x1: 0, y1: gy, x2: W, y2: gy, stroke: 'var(--ct-rule)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+    }
+    const areaPath = svgEl('path', { fill: `url(#${gradId})` });
+    const linePath = svgEl('path', { fill: 'none', stroke: 'light-dark(#2563eb, #4f8ff7)', 'stroke-width': 2.1, 'stroke-linecap': 'round' });
+    children.push(areaPath, linePath);
 
     const cross = svgEl('line', { x1: 0, y1: topPad, x2: 0, y2: baseY, stroke: 'var(--ct-muted)', 'stroke-width': 1, 'stroke-dasharray': '2 2' });
     const dot = svgEl('circle', { r: 4, fill: 'light-dark(#2563eb, #4f8ff7)', stroke: 'var(--ct-card)', 'stroke-width': 1.5 });
@@ -739,17 +978,14 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     hit.addEventListener('pointermove', ev => {
       const rect = svg.getBoundingClientRect();
       const rel = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
-      const idx = Math.round(rel * (coords.length - 1));
-      const pt = coords[idx];
+      const pt = coords[Math.round(rel * (coords.length - 1))];
       cross.setAttribute('x1', pt.x);
       cross.setAttribute('x2', pt.x);
       dot.setAttribute('cx', pt.x);
       dot.setAttribute('cy', pt.y);
       cross.style.display = '';
       dot.style.display = '';
-      tip.textContent = countUnit === 'calls'
-        ? `${pt.label} · ${compact(pt.tokens)}${pt.model ? ` (${pt.model})` : ''}`
-        : `${pt.label} · ${compact(pt.tokens)} (${t(`${number(pt.sessions)} 会话`, `${number(pt.sessions)}s`)})`;
+      tip.textContent = formatTip(pt);
       tip.hidden = false;
       const pctX = (pt.x / W) * 100;
       tip.style.left = pctX > 60 ? 'auto' : `${Math.max(2, pctX - 6)}%`;
@@ -762,17 +998,167 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     });
     children.push(cross, dot, hit);
     svg.replaceChildren(...children);
+    animateMorphPath(svg, areaPath, linePath, coords, baseY, topPad);
 
-    const axis = query('[data-u-axis]');
+    if (axis) {
+      const tickCount = Math.min(5, pts.length);
+      const ticks = [];
+      for (let i = 0; i < tickCount; i += 1) {
+        const idx = tickCount === 1 ? 0 : Math.round((i * (pts.length - 1)) / (tickCount - 1));
+        const spanEl = document.createElement('span');
+        spanEl.textContent = pts[idx].label;
+        ticks.push(spanEl);
+      }
+      axis.replaceChildren(...ticks);
+    }
+    return true;
+  }
+
+  function paintTrendSvg(pts, kindLabel, tagText, peak, countUnit) {
+    const section = query('[data-usage-trend-section]');
+    const ok = renderAreaChart({
+      svg: query('[data-u-svg]'),
+      axis: query('[data-u-axis]'),
+      tip: query('[data-u-tip]'),
+      peakEl: query('[data-u-peak]'),
+      metaEl: query('[data-u-trend-meta]'),
+      gradId: 'ct-trend-grad',
+      W: 480,
+      H: 124,
+      pts,
+      valKey: 'tokens',
+      peak,
+      metaText: pts ? t(`${kindLabel} (${pts.length} 点) · 悬停查看详情`, `${kindLabel} (${pts.length} pts) · Hover for details`) : '',
+      formatPeak: pk => t(`峰值 ${pk.label} · ${compact(pk.tokens)}`, `Peak ${pk.label} · ${compact(pk.tokens)}`),
+      formatTip: pt => countUnit === 'calls'
+        ? `${pt.label} · ${compact(pt.tokens)}${pt.model ? ` (${pt.model})` : ''}`
+        : `${pt.label} · ${compact(pt.tokens)} (${t(`${number(pt.sessions)} 会话`, `${number(pt.sessions)}s`)})`,
+    });
+    section.hidden = !ok;
+    if (ok) text('[data-u-trend-tag]', tagText);
+  }
+
+  function computeTrendFit(pts) {
+    const n = pts.length;
+    if (n < 2) return null;
+    const xs = pts.map(p => p.x);
+    const ys = pts.map(p => p.y);
+    const meanX = xs.reduce((a, b) => a + b, 0) / n;
+    const meanY = ys.reduce((a, b) => a + b, 0) / n;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (let i = 0; i < n; i += 1) {
+      const dx = xs[i] - meanX, dy = ys[i] - meanY;
+      sxx += dx * dx;
+      syy += dy * dy;
+      sxy += dx * dy;
+    }
+    const slope = sxx > 1e-12 ? sxy / sxx : 0;
+    const intercept = meanY - slope * meanX;
+    const r = sxx > 1e-12 && syy > 1e-12 ? Math.max(-1, Math.min(1, sxy / Math.sqrt(sxx * syy))) : 0;
+    const r2 = r * r;
+    const xMin = xs[0], xMax = xs[n - 1], xSpan = Math.max(1e-6, xMax - xMin);
+    const gridN = 36;
+    const gridXs = Array.from({ length: gridN }, (_, k) => xMin + (k / (gridN - 1)) * xSpan);
+
+    const evalOls = x0 => {
+      const fit = intercept + slope * x0;
+      const se = n > 2 ? Math.sqrt(Math.max(0, syy - slope * sxy) / (n - 2)) : 0;
+      const tCrit = n <= 3 ? 4.303 : n <= 5 ? 3.182 : 2.1;
+      const half = tCrit * se * Math.sqrt(1 / n + (sxx > 1e-12 ? ((x0 - meanX) ** 2) / sxx : 0));
+      return { x: x0, fit, low: fit - half, high: fit + half };
+    };
+    if (n <= 5) {
+      return { mean: meanY, r, r2, olsStart: intercept + slope * xMin, olsEnd: intercept + slope * xMax, grid: gridXs.map(evalOls) };
+    }
+    const q = Math.max(5, Math.min(n, Math.ceil(0.65 * n)));
+    const loessAt = x0 => {
+      const dists = xs.map(x => Math.abs(x - x0)).sort((a, b) => a - b);
+      const h = Math.max(dists[q - 1], xSpan * 0.06, 1e-6) * 1.0001;
+      let sw = 0, swx = 0;
+      const ws = xs.map(x => {
+        const u = Math.abs(x - x0) / h;
+        const w = u >= 1 ? 0 : (1 - u * u * u) ** 3;
+        sw += w;
+        swx += w * x;
+        return w;
+      });
+      if (sw <= 1e-12) return { rawFit: intercept + slope * x0, hat: 1 / n };
+      const mx = swx / sw;
+      let sxxW = 0;
+      for (let j = 0; j < n; j += 1) if (ws[j] > 0) sxxW += ws[j] * (xs[j] - mx) ** 2;
+      const dx0 = x0 - mx;
+      let fit = 0, hat = 0;
+      for (let j = 0; j < n; j += 1) {
+        if (ws[j] <= 0) continue;
+        const lj = ws[j] / sw + (sxxW > 1e-12 ? (ws[j] * (xs[j] - mx) * dx0) / sxxW : 0);
+        fit += lj * ys[j];
+        hat += lj * lj;
+      }
+      return { rawFit: fit, hat };
+    };
+    const obsFits = xs.map(x => loessAt(x));
+    let sse = 0, traceHat = 0;
+    for (let i = 0; i < n; i += 1) {
+      const res = ys[i] - obsFits[i].rawFit;
+      sse += res * res;
+      traceHat += Math.sqrt(Math.max(0, obsFits[i].hat));
+    }
+    const df = Math.max(1, n - Math.min(n - 1, Math.round(traceHat)));
+    const sigma = Math.sqrt(sse / df);
+    const grid = gridXs.map(gx => {
+      const { rawFit, hat } = loessAt(gx);
+      const half = 1.96 * sigma * Math.sqrt(Math.max(1 / n, hat));
+      return { x: gx, fit: rawFit, low: rawFit - half, high: rawFit + half };
+    });
+    return { mean: meanY, r, r2, olsStart: intercept + slope * xMin, olsEnd: intercept + slope * xMax, grid };
+  }
+
+  function paintFitChart(svg, pts, fmtVal) {
+    const fit = computeTrendFit(pts);
+    if (!fit) { svg.replaceChildren(); return null; }
+    const W = 460, H = 118, leftX = 34, rightX = W - 6, topY = 12, baseY = H - 16;
+    const allY = [...pts.map(p => p.y), ...fit.grid.map(g => g.low), ...fit.grid.map(g => g.high)];
+    let yMin = Math.min(...allY), yMax = Math.max(...allY);
+    const pad = Math.max(1e-4, (yMax - yMin) * 0.12);
+    yMin = Math.max(0, yMin - pad);
+    yMax += pad;
+    const ySpan = Math.max(1e-6, yMax - yMin);
+    const xMin = pts[0].x, xMax = pts[pts.length - 1].x, xSpan = Math.max(1e-6, xMax - xMin);
+    const mapX = x => +(leftX + ((x - xMin) / xSpan) * (rightX - leftX)).toFixed(1);
+    const mapY = y => +(baseY - ((y - yMin) / ySpan) * (baseY - topY)).toFixed(1);
+
+    const els = [];
+    for (const frac of [0, 0.33, 0.67, 1]) {
+      const v = yMin + ySpan * (1 - frac);
+      const gy = +(topY + frac * (baseY - topY)).toFixed(1);
+      els.push(svgEl('line', { x1: leftX, y1: gy, x2: rightX, y2: gy, stroke: 'var(--ct-rule)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+      const lbl = svgEl('text', { x: 2, y: +(gy + 3).toFixed(1), class: 'a-axis-txt' });
+      lbl.textContent = fmtVal(v);
+      els.push(lbl);
+    }
     const tickCount = Math.min(5, pts.length);
-    const ticks = [];
     for (let i = 0; i < tickCount; i += 1) {
       const idx = tickCount === 1 ? 0 : Math.round((i * (pts.length - 1)) / (tickCount - 1));
-      const span = document.createElement('span');
-      span.textContent = pts[idx].label;
-      ticks.push(span);
+      const tx = mapX(pts[idx].x);
+      const anchor = i === 0 ? 'start' : i === tickCount - 1 ? 'end' : 'middle';
+      const xl = svgEl('text', { x: tx, y: H - 3, 'text-anchor': anchor, class: 'a-axis-txt' });
+      xl.textContent = pts[idx].label;
+      els.push(xl);
     }
-    axis.replaceChildren(...ticks);
+    const topPts = fit.grid.map(g => `${mapX(g.x)},${mapY(g.high)}`);
+    const botPts = [...fit.grid].reverse().map(g => `${mapX(g.x)},${mapY(g.low)}`);
+    els.push(svgEl('path', { d: `M ${topPts.join(' L ')} L ${botPts.join(' L ')} Z`, class: 'a-ci-band' }));
+    els.push(svgEl('line', { x1: leftX, y1: mapY(fit.olsStart), x2: rightX, y2: mapY(fit.olsEnd), class: 'a-ols-line' }));
+    els.push(svgEl('path', { d: `M ${fit.grid.map(g => `${mapX(g.x)},${mapY(g.fit)}`).join(' L ')}`, class: 'a-fit-line' }));
+    for (const pt of pts) {
+      const dot = svgEl('circle', { cx: mapX(pt.x), cy: mapY(pt.y), r: 2.5, class: 'a-dot' });
+      const ttl = svgEl('title');
+      ttl.textContent = `${pt.label}: ${fmtVal(pt.y)}`;
+      dot.append(ttl);
+      els.push(dot);
+    }
+    svg.replaceChildren(...els);
+    return fit;
   }
 
   function paintBarRows(items, totalTokens, showSessions = false) {
@@ -851,7 +1237,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     stack.querySelector('.s-out').style.width = `${(100 * out) / sum}%`;
   }
 
-  function paintUsage(detail) {
+  function paintUsage(detail, animateSwitch = false) {
     const history = detail.history;
     if (usageScope !== 'session' && !history) usageScope = 'session';
     const ranges = [['session', t('本会话', 'Session')]];
@@ -866,18 +1252,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         ['custom', t('自定义', 'Custom')],
       );
     }
-    query('[data-usage-ranges]').replaceChildren(...ranges.map(([key, label]) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.textContent = label;
-      btn.setAttribute('aria-pressed', String(usageScope === key));
-      btn.addEventListener('click', () => {
-        if (usageScope === key) return;
-        usageScope = key;
-        paintUsage(readings.detail ?? {});
-      });
-      return btn;
-    }));
+    renderPillSwitch(query('[data-usage-ranges]'), ranges, usageScope, next => {
+      usageScope = next;
+      saveUiState({ usageScope });
+      paintUsage(readings.detail ?? {}, true);
+    });
 
     const tokPane = query('[data-u-pane-tokens]');
     const modPane = query('[data-u-pane-models]');
@@ -939,18 +1318,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       if (!dims.some(([k]) => k === sessionDim)) sessionDim = 'tokens';
 
       query('[data-u-seg-head]').hidden = !hasHero && dims.length <= 1;
-      query('[data-u-dims]').replaceChildren(...dims.map(([k, lbl]) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = lbl;
-        btn.setAttribute('aria-pressed', String(sessionDim === k));
-        btn.addEventListener('click', () => {
-          if (sessionDim === k) return;
-          sessionDim = k;
-          paintUsage(readings.detail ?? {});
-        });
-        return btn;
-      }));
+      renderPillSwitch(query('[data-u-dims]'), dims.map(([k, lbl]) => [k, lbl]), sessionDim, next => {
+        sessionDim = next;
+        paintUsage(readings.detail ?? {});
+      });
       query('[data-u-sorts]').hidden = true;
 
       tokPane.hidden = sessionDim !== 'tokens';
@@ -1011,13 +1382,21 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     if (Number.isFinite(active.breakdown?.cost)) {
       text('[data-u-mid-lbl]', t('估算费用', 'Est. Cost'));
       text('[data-u-mid]', usd(active.breakdown.cost));
-      text('[data-u-mid-sub]', active.sessions > 0 ? t(`均值 ${compact(Math.round((active.tokens ?? 0) / active.sessions))}`, `Avg ${compact(Math.round((active.tokens ?? 0) / active.sessions))}`) : '');
+      const avgStr = active.sessions > 0 ? t(`均值 ${compact(Math.round((active.tokens ?? 0) / active.sessions))}`, `Avg ${compact(Math.round((active.tokens ?? 0) / active.sessions))}`) : '';
+      const cov = active.breakdown?.coverage;
+      text('[data-u-mid-sub]', Number.isFinite(cov) && cov < 0.75 ? (avgStr ? `${avgStr} · ${t('含估算', '~est.')}` : t('含估算', '~est.')) : avgStr);
     } else {
       text('[data-u-mid-lbl]', t('单会话均值', 'Avg / Session'));
       text('[data-u-mid]', active.sessions > 0 ? compact(Math.round((active.tokens ?? 0) / active.sessions)) : '—');
       text('[data-u-mid-sub]', '');
     }
     paintUsageHeroSplit(active.breakdown, active.breakdown?.coverage);
+    if (animateSwitch) {
+      const kpis = query('.hero-kpis');
+      kpis.classList.remove('usage-morph');
+      void kpis.offsetWidth;
+      kpis.classList.add('usage-morph');
+    }
 
     const kindLabel = active.trend_kind === 'hourly' ? t('小时', 'Hourly') : active.trend_kind === 'weekly' ? t('按周', 'Weekly') : t('按天', 'Daily');
     paintTrendSvg(active.trend ?? [], kindLabel, rangeLabel, active.peak, 'sessions');
@@ -1038,18 +1417,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     barsPane.hidden = models.length === 0 && projects.length === 0 && sessionsList.length === 0;
     query('[data-u-seg-head]').hidden = barsPane.hidden;
     if (!barsPane.hidden) {
-      query('[data-u-dims]').replaceChildren(...dims.map(([k, lbl]) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = lbl;
-        btn.setAttribute('aria-pressed', String(historyDim === k));
-        btn.addEventListener('click', () => {
-          if (historyDim === k) return;
-          historyDim = k;
-          paintUsage(readings.detail ?? {});
-        });
-        return btn;
-      }));
+      renderPillSwitch(query('[data-u-dims]'), dims.map(([k, lbl]) => [k, lbl]), historyDim, next => {
+        historyDim = next;
+        saveUiState({ historyDim });
+        paintUsage(readings.detail ?? {}, true);
+      });
       const hasCostSort = (dims.find(([k]) => k === historyDim)?.[2] ?? []).some(x => Number.isFinite(x.cost));
       const sortOpts = historyDim === 'sessions'
         ? []
@@ -1058,21 +1430,280 @@ function createSessionDetails(shadow, trigger, isZh = false) {
           : [['tokens', 'Tokens'], ['sessions', t('会话数', 'Sessions')]];
       if (!sortOpts.some(([k]) => k === historySort)) historySort = 'tokens';
       query('[data-u-sorts]').hidden = sortOpts.length === 0;
-      query('[data-u-sorts]').replaceChildren(...sortOpts.map(([k, lbl]) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = lbl;
-        btn.setAttribute('aria-pressed', String(historySort === k));
-        btn.addEventListener('click', () => {
-          if (historySort === k) return;
-          historySort = k;
-          paintUsage(readings.detail ?? {});
+      if (sortOpts.length > 0) {
+        renderPillSwitch(query('[data-u-sorts]'), sortOpts, historySort, next => {
+          historySort = next;
+          paintUsage(readings.detail ?? {}, true);
         });
-        return btn;
-      }));
+      }
       const chosen = dims.find(([k]) => k === historyDim) ?? dims[0];
       paintBarRows(chosen[2], active.tokens, chosen[3]);
+      if (animateSwitch) {
+        barsPane.classList.remove('usage-morph');
+        void barsPane.offsetWidth;
+        barsPane.classList.add('usage-morph');
+      }
     }
+  }
+
+  function paintAnalyticsPane(detail) {
+    const reqs = detail.requests ?? [];
+    const turns = detail.turns ?? [];
+    const steps = detail.steps ?? [];
+    const speeds = [...reqs.map(r => r.speed), ...(readings.speed_history ?? [])].filter(Number.isFinite);
+    const fastest = speeds.length ? Math.max(...speeds) : null;
+    const ttfts = turns.map(turn => turn.ttft_ms).filter(Number.isFinite).sort((a, b) => a - b);
+    const medianTtft = ttfts.length
+      ? (ttfts.length % 2 ? ttfts[(ttfts.length - 1) >> 1] : (ttfts[ttfts.length / 2 - 1] + ttfts[ttfts.length / 2]) / 2)
+      : readings.ttft_ms;
+    const spans = reqs.map(r => r.duration_ms).filter(Number.isFinite);
+    const fallbackSpans = spans.length ? spans : turns.map(turn => turn.duration_ms).filter(Number.isFinite);
+    const avgSpan = fallbackSpans.length ? fallbackSpans.reduce((a, b) => a + b, 0) / fallbackSpans.length : null;
+    const kpiCards = [
+      [t('平均速度', 'Avg Speed'), speed(detail.avg_speed)],
+      [t('最快峰值', 'Fastest'), speed(fastest)],
+      [t('中位延迟', 'Median TTFT'), duration(medianTtft)],
+      [t('平均耗时', 'Avg Call Span'), duration(avgSpan)],
+    ];
+    query('[data-s-analytics-kpis]').replaceChildren(...kpiCards.map(([lbl, val]) => {
+      const card = document.createElement('div');
+      card.className = 'analytics-card';
+      const sp = document.createElement('span');
+      sp.textContent = lbl;
+      const st = document.createElement('strong');
+      st.textContent = val;
+      card.append(sp, st);
+      return card;
+    }));
+
+    // 1. Session Trend card (chronological calls)
+    const chrono = [...reqs].reverse();
+    let cumTok = 0, cumCost = 0;
+    const linePts = chrono.map((r, i) => {
+      cumTok += (r.input ?? 0) + (r.output ?? 0);
+      if (Number.isFinite(r.cost)) cumCost += r.cost;
+      const hitPct = r.input > 0 && Number.isFinite(r.cached) ? (100 * r.cached) / r.input : null;
+      return {
+        x: i + 1,
+        label: `#${r.seq ?? (i + 1)}`,
+        model: r.model || '',
+        total: cumTok,
+        context: r.input ?? 0,
+        tps: Number.isFinite(r.speed) ? r.speed : null,
+        span: Number.isFinite(r.duration_ms) ? r.duration_ms : null,
+        cost: Number.isFinite(r.cost) ? +cumCost.toFixed(4) : null,
+        callCost: Number.isFinite(r.cost) ? r.cost : null,
+        cache: hitPct,
+      };
+    });
+    const lineMetrics = [
+      ['total', t('总Token', 'Total'), v => compact(v)],
+      ['context', t('上下文', 'Context'), v => compact(v)],
+      ['tps', 'TPS', v => `${v.toFixed(1)} t/s`],
+      ['span', t('耗时', 'Span'), v => duration(v)],
+      ['cost', t('费用', 'Cost'), v => usd(v)],
+    ];
+    if (!lineMetrics.some(([k]) => k === aLineMetric)) aLineMetric = 'total';
+    renderPillSwitch(query('[data-a-line-metrics]'), lineMetrics.map(([k, lbl]) => [k, lbl]), aLineMetric, next => {
+      aLineMetric = next;
+      saveUiState({ aLineMetric });
+      render();
+    });
+    const activeLineOpt = lineMetrics.find(([k]) => k === aLineMetric) ?? lineMetrics[0];
+    const lineSeries = linePts.filter(p => Number.isFinite(p[aLineMetric])).map(p => ({ ...p, val: p[aLineMetric] }));
+    const linePeak = lineSeries.reduce((best, p) => (!best || p.val > best.val ? p : best), null);
+    const fmtLine = activeLineOpt[2];
+    const lineLastVal = lineSeries.length ? lineSeries[lineSeries.length - 1].val : null;
+    text('[data-a-line-badge]', lineSeries.length
+      ? `${lineSeries.length} ${t('次', 'calls')}${lineLastVal !== null ? ` · ${fmtLine(lineLastVal)}` : ''}`
+      : '—');
+    const lineOk = renderAreaChart({
+      svg: query('[data-a-line-svg]'),
+      axis: query('[data-a-line-axis]'),
+      tip: query('[data-a-line-tip]'),
+      peakEl: query('[data-a-line-peak]'),
+      metaEl: null,
+      gradId: 'ct-a-line-grad',
+      W: 460,
+      H: 112,
+      pts: lineSeries,
+      valKey: 'val',
+      peak: linePeak,
+      formatPeak: pk => t(`峰值 ${pk.label} · ${fmtLine(pk.val)}`, `Peak ${pk.label} · ${fmtLine(pk.val)}`),
+      formatTip: pt => `${pt.label} · ${fmtLine(pt.val)}${pt.model ? ` (${pt.model})` : ''}`,
+    });
+    query('[data-a-line-wrap]').hidden = !lineOk;
+    query('[data-a-line-empty]').hidden = lineOk;
+
+    // 2. Trend Fit card (LOESS + 95% CI + OLS)
+    const fitMetrics = [
+      ['tps', 'TPS', v => `${v.toFixed(0)}`, v => `${v.toFixed(1)} tok/s`],
+      ['cache', t('缓存', 'Cache'), v => `${v.toFixed(0)}%`, v => `${v.toFixed(1)}%`],
+      ['span', t('耗时', 'Span'), v => duration(v), v => duration(v)],
+      ['cost', t('费用', 'Cost'), v => usd(v), v => usd(v)],
+    ];
+    if (!fitMetrics.some(([k]) => k === aFitMetric)) aFitMetric = 'tps';
+    renderPillSwitch(query('[data-a-fit-metrics]'), fitMetrics.map(([k, lbl]) => [k, lbl]), aFitMetric, next => {
+      aFitMetric = next;
+      saveUiState({ aFitMetric });
+      render();
+    });
+    const activeFitOpt = fitMetrics.find(([k]) => k === aFitMetric) ?? fitMetrics[0];
+    const fitKey = aFitMetric === 'cost' ? 'callCost' : aFitMetric;
+    const fitSamples = linePts.filter(p => Number.isFinite(p[fitKey])).map(p => ({ x: p.x, y: p[fitKey], label: p.label }));
+    const fitResult = paintFitChart(query('[data-a-fit-svg]'), fitSamples, activeFitOpt[2]);
+    query('[data-a-fit-wrap]').hidden = !fitResult;
+    query('[data-a-fit-empty]').hidden = Boolean(fitResult);
+    if (fitResult) {
+      text('[data-a-fit-badge]', t(`${fitSamples.length} 步 · 均 ${activeFitOpt[3](fitResult.mean)}`, `${fitSamples.length} pts · avg ${activeFitOpt[3](fitResult.mean)}`));
+      const rSign = fitResult.r >= 0 ? '+' : '';
+      text('[data-a-fit-stats]', `r = ${rSign}${fitResult.r.toFixed(2)} · R² = ${fitResult.r2.toFixed(2)}`);
+    } else {
+      text('[data-a-fit-badge]', '—');
+      text('[data-a-fit-stats]', '');
+    }
+
+    // 3. Models Summary card (4-color segments + speed + unit cost)
+    const speedByModel = new Map();
+    for (const r of reqs) {
+      if (!r.model || !Number.isFinite(r.speed)) continue;
+      const b = speedByModel.get(r.model) ?? [0, 0];
+      b[0] += r.speed;
+      b[1] += 1;
+      speedByModel.set(r.model, b);
+    }
+    const modelEntries = Object.entries(detail.models ?? {}).sort(
+      (a, b) => ((b[1].input ?? 0) + (b[1].output ?? 0)) - ((a[1].input ?? 0) + (a[1].output ?? 0)),
+    );
+    const totalModTok = Math.max(1, modelEntries.reduce((acc, [, s]) => acc + (s.input ?? 0) + (s.output ?? 0), 0));
+    const totalModCost = modelEntries.reduce((acc, [, s]) => acc + (Number.isFinite(s.cost) ? s.cost : 0), 0);
+    const totalModCalls = modelEntries.reduce((acc, [, s]) => acc + (s.requests ?? 0), 0);
+    query('[data-a-models-card]').hidden = modelEntries.length === 0;
+    if (modelEntries.length > 0) {
+      text('[data-a-models-meta]', `${modelEntries.length} ${t('模型', 'models')} · ${number(totalModCalls)} ${t('次', 'calls')} · ${compact(totalModTok)}${totalModCost > 0 ? ` · ${usd(totalModCost)}` : ''}`);
+      query('[data-a-models-list]').replaceChildren(...modelEntries.map(([name, s]) => {
+        const card = document.createElement('div');
+        card.className = 'smodel-card';
+        const modIn = s.input ?? 0;
+        const modCa = Math.min(modIn, Math.max(0, s.cached ?? 0));
+        const modNewIn = Math.max(0, modIn - modCa);
+        const modOut = s.output ?? 0;
+        const modReason = Math.min(modOut, Math.max(0, s.reasoning ?? 0));
+        const modReply = Math.max(0, modOut - modReason);
+        const modTot = Math.max(1, modIn + modOut);
+        const sharePct = (100 * (modIn + modOut)) / totalModTok;
+
+        const top = document.createElement('div');
+        top.className = 'smodel-top';
+        const nm = document.createElement('span');
+        nm.className = 'smodel-name';
+        nm.textContent = name;
+        const right = document.createElement('span');
+        right.className = 'smodel-right';
+        const pctB = document.createElement('span');
+        pctB.className = 'smodel-pct';
+        pctB.textContent = `${sharePct.toFixed(1)}%`;
+        const tokB = document.createElement('span');
+        tokB.textContent = compact(modIn + modOut);
+        right.append(pctB, tokB);
+        if (Number.isFinite(s.cost)) {
+          const costB = document.createElement('strong');
+          costB.textContent = usd(s.cost);
+          right.append(costB);
+        }
+        top.append(nm, right);
+
+        const bar = document.createElement('div');
+        bar.className = 'smodel-bar';
+        const inner = document.createElement('div');
+        inner.className = 'smodel-bar-inner';
+        inner.style.width = `${Math.max(4, Math.min(100, sharePct)).toFixed(1)}%`;
+        for (const [cls, val] of [['s-in', modNewIn], ['s-ca', modCa], ['s-reason', modReason], ['s-out', modReply]]) {
+          if (val <= 0) continue;
+          const seg = document.createElement('i');
+          seg.className = cls;
+          seg.style.width = `${((100 * val) / modTot).toFixed(2)}%`;
+          inner.append(seg);
+        }
+        bar.append(inner);
+
+        const mid = document.createElement('div');
+        mid.className = 'smodel-meta';
+        const dots = document.createElement('span');
+        dots.className = 'smodel-dots';
+        for (const [dotCls, lbl, val] of [
+          ['dot-in', t('输入', 'In'), modNewIn],
+          ['dot-ca', t('缓存', 'Cache'), modCa],
+          ['dot-re', t('思考', 'Think'), modReason],
+          ['dot-out', t('输出', 'Out'), modReply],
+        ]) {
+          if (val <= 0) continue;
+          const item = document.createElement('span');
+          const d = document.createElement('i');
+          d.className = dotCls;
+          item.append(d, document.createTextNode(`${lbl} ${compact(val)}`));
+          dots.append(item);
+        }
+        const callsSpan = document.createElement('span');
+        callsSpan.textContent = t(`调用 ${number(s.requests)}`, `${number(s.requests)} calls`);
+        mid.append(dots, callsSpan);
+
+        const foot = document.createElement('div');
+        foot.className = 'smodel-meta';
+        foot.style.marginTop = '3px';
+        const sb = speedByModel.get(name);
+        const modAvgSpd = sb ? sb[0] / sb[1] : (modelEntries.length === 1 ? detail.avg_speed : null);
+        const hitPct = modIn > 0 ? ((100 * modCa) / modIn).toFixed(1) : null;
+        const leftParts = [];
+        if (Number.isFinite(modAvgSpd)) leftParts.push(t(`均速 ${modAvgSpd.toFixed(1)} tok/s`, `${modAvgSpd.toFixed(1)} tok/s`));
+        if (hitPct !== null) leftParts.push(t(`缓存 ${hitPct}%`, `Cache ${hitPct}%`));
+        const lSpan = document.createElement('span');
+        lSpan.textContent = leftParts.join(' · ') || '—';
+        const rSpan = document.createElement('span');
+        rSpan.textContent = Number.isFinite(s.cost) && (modIn + modOut) > 0
+          ? t(`均价 ${usd(s.cost / ((modIn + modOut) / 1e6))}/1M`, `${usd(s.cost / ((modIn + modOut) / 1e6))}/1M`)
+          : '';
+        foot.append(lSpan, rSpan);
+
+        card.append(top, bar, mid, foot);
+        return card;
+      }));
+    }
+
+    // 4. Step Breakdown & Top Tools
+    const kindsObj = detail.step_kinds && Object.keys(detail.step_kinds).length
+      ? detail.step_kinds
+      : steps.reduce((acc, s) => { acc[s.kind] = (acc[s.kind] || 0) + 1; return acc; }, {});
+    const kindEntries = Object.entries(kindsObj).sort((a, b) => b[1] - a[1]);
+    const kindTotal = Math.max(1, kindEntries.reduce((acc, [, c]) => acc + c, 0));
+    const kindMax = Math.max(1, ...kindEntries.map(([, c]) => c));
+    query('[data-s-mix-card]').hidden = kindEntries.length === 0;
+    query('[data-s-mix-bars]').replaceChildren(...kindEntries.map(([kind, cnt]) => {
+      const row = document.createElement('div');
+      const head = document.createElement('div');
+      head.className = 'session-bar-head';
+      const name = document.createElement('span');
+      name.className = 'session-bar-name';
+      name.textContent = Object.hasOwn(stepNames, kind) ? stepNames[kind] : t('其他步骤', 'Other');
+      const val = document.createElement('span');
+      val.className = 'session-bar-val';
+      const pctEl = document.createElement('span');
+      pctEl.className = 'seg-pct';
+      pctEl.textContent = `${((100 * cnt) / kindTotal).toFixed(1)}%`;
+      val.append(pctEl, document.createTextNode(t(`${number(cnt)} 次`, `${number(cnt)}`)));
+      head.append(name, val);
+      const track = document.createElement('div');
+      track.className = 'session-bar-track';
+      track.setAttribute('aria-hidden', 'true');
+      const fill = document.createElement('i');
+      fill.style.width = `${Math.min(100, Math.round((100 * cnt) / kindMax))}%`;
+      track.append(fill);
+      row.append(head, track);
+      return row;
+    }));
+    const toolEntries = Object.entries(detail.tools ?? {}).sort((a, b) => b[1] - a[1]);
+    query('[data-s-tools-card]').hidden = toolEntries.length === 0;
+    fillToolChips(query('[data-s-tools-chips]'), toolEntries);
   }
 
   function render() {
@@ -1113,18 +1744,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         ['analytics', t('分析', 'Analytics'), 0],
       ];
       const activeDim = stepsDim ?? (reqs.length > 0 ? 'calls' : 'steps');
-      query('[data-s-dims]').replaceChildren(...dims.map(([k, lbl]) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = lbl;
-        btn.setAttribute('aria-pressed', String(activeDim === k));
-        btn.addEventListener('click', () => {
-          if (activeDim === k && stepsDim !== null) return;
-          stepsDim = k;
-          render();
-        });
-        return btn;
-      }));
+      renderPillSwitch(query('[data-s-dims]'), dims.map(([k, lbl]) => [k, lbl]), activeDim, next => {
+        stepsDim = next;
+        saveUiState({ stepsDim });
+        render();
+      });
 
       query('[data-s-pane-calls]').hidden = activeDim !== 'calls';
       query('[data-s-pane-steps]').hidden = activeDim !== 'steps';
@@ -1136,18 +1760,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       sortsPane.hidden = !showCallSorts;
       if (showCallSorts) {
         const sortOpts = [['latest', t('最新', 'Latest')], ['cost', t('费用', 'Cost')], ['slow', t('最慢', 'Slow')]];
-        sortsPane.replaceChildren(...sortOpts.map(([k, lbl]) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.textContent = lbl;
-          btn.setAttribute('aria-pressed', String(callsSort === k));
-          btn.addEventListener('click', () => {
-            if (callsSort === k) return;
-            callsSort = k;
-            render();
-          });
-          return btn;
-        }));
+        renderPillSwitch(sortsPane, sortOpts, callsSort, next => {
+          callsSort = next;
+          render();
+        });
       }
 
       if (activeDim === 'calls') {
@@ -1209,68 +1825,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       fillRows('[data-step-rows]', steps.map(step => [stepTitle(step), duration(step.duration_ms), number(step.tokens)]), t('暂无步骤记录', 'No steps recorded'));
       fillRows('[data-turn-rows]', turns.map(turn => [turn.status === 'aborted' ? t('中止', 'Aborted') : t('完成', 'Done'), duration(turn.duration_ms), duration(turn.ttft_ms)]), t('暂无轮次记录', 'No turns recorded'));
 
-      if (activeDim === 'analytics') {
-        const speeds = [...reqs.map(r => r.speed), ...(readings.speed_history ?? [])].filter(Number.isFinite);
-        const fastest = speeds.length ? Math.max(...speeds) : null;
-        const ttfts = turns.map(turn => turn.ttft_ms).filter(Number.isFinite).sort((a, b) => a - b);
-        const medianTtft = ttfts.length
-          ? (ttfts.length % 2 ? ttfts[(ttfts.length - 1) >> 1] : (ttfts[ttfts.length / 2 - 1] + ttfts[ttfts.length / 2]) / 2)
-          : readings.ttft_ms;
-        const spans = reqs.map(r => r.duration_ms).filter(Number.isFinite);
-        const fallbackSpans = spans.length ? spans : turns.map(turn => turn.duration_ms).filter(Number.isFinite);
-        const avgSpan = fallbackSpans.length ? fallbackSpans.reduce((a, b) => a + b, 0) / fallbackSpans.length : null;
-        const cards = [
-          [t('平均速度', 'Avg Speed'), speed(detail.avg_speed)],
-          [t('最快峰值', 'Fastest'), speed(fastest)],
-          [t('中位首字延迟', 'Median TTFT'), duration(medianTtft)],
-          [t('单次平均耗时', 'Avg Call Span'), duration(avgSpan)],
-        ];
-        query('[data-s-analytics-kpis]').replaceChildren(...cards.map(([lbl, val]) => {
-          const card = document.createElement('div');
-          card.className = 'analytics-card';
-          const sp = document.createElement('span');
-          sp.textContent = lbl;
-          const st = document.createElement('strong');
-          st.textContent = val;
-          card.append(sp, st);
-          return card;
-        }));
-        const kindsObj = detail.step_kinds && Object.keys(detail.step_kinds).length
-          ? detail.step_kinds
-          : steps.reduce((acc, s) => { acc[s.kind] = (acc[s.kind] || 0) + 1; return acc; }, {});
-        const kindEntries = Object.entries(kindsObj).sort((a, b) => b[1] - a[1]);
-        const kindTotal = Math.max(1, kindEntries.reduce((acc, [, c]) => acc + c, 0));
-        const kindMax = Math.max(1, ...kindEntries.map(([, c]) => c));
-        query('[data-s-mix-head]').hidden = kindEntries.length === 0;
-        query('[data-s-mix-bars]').hidden = kindEntries.length === 0;
-        query('[data-s-mix-bars]').replaceChildren(...kindEntries.map(([kind, cnt]) => {
-          const row = document.createElement('div');
-          const head = document.createElement('div');
-          head.className = 'session-bar-head';
-          const name = document.createElement('span');
-          name.className = 'session-bar-name';
-          name.textContent = Object.hasOwn(stepNames, kind) ? stepNames[kind] : t('其他步骤', 'Other');
-          const val = document.createElement('span');
-          val.className = 'session-bar-val';
-          const pctEl = document.createElement('span');
-          pctEl.className = 'seg-pct';
-          pctEl.textContent = `${((100 * cnt) / kindTotal).toFixed(1)}%`;
-          val.append(pctEl, document.createTextNode(t(`${number(cnt)} 次`, `${number(cnt)}`)));
-          head.append(name, val);
-          const track = document.createElement('div');
-          track.className = 'session-bar-track';
-          track.setAttribute('aria-hidden', 'true');
-          const fill = document.createElement('i');
-          fill.style.width = `${Math.min(100, Math.round((100 * cnt) / kindMax))}%`;
-          track.append(fill);
-          row.append(head, track);
-          return row;
-        }));
-        const toolEntries = Object.entries(detail.tools ?? {}).sort((a, b) => b[1] - a[1]);
-        query('[data-s-tools-head]').hidden = toolEntries.length === 0;
-        query('[data-s-tools-chips]').hidden = toolEntries.length === 0;
-        fillToolChips(query('[data-s-tools-chips]'), toolEntries);
-      }
+      if (activeDim === 'analytics') paintAnalyticsPane(detail);
     }
   }
 
@@ -1288,7 +1843,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     if (!isOpen()) panel.showPopover();
     trigger.setAttribute('aria-expanded', 'true');
     invoker.setAttribute('aria-expanded', 'true');
-    select(invoker === trigger ? activeTab : 0, true);
+    select(activeTab, true, true);
     position();
   }
 
@@ -1299,9 +1854,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     if (focus) invoker.focus();
   }
 
-  function select(index, focus = false) {
+  function select(index, focus = false, instant = false) {
     const prev = activeTab;
     activeTab = index;
+    saveUiState({ activeTab });
     glider.style.transform = `translateX(calc(${index * 100}% + ${index * 4}px))`;
     for (let i = 0; i < tabs.length; i += 1) {
       tabs[i].setAttribute('aria-selected', String(i === index));
@@ -1309,7 +1865,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       pages[i].classList.remove('slide-right', 'slide-left');
       pages[i].hidden = i !== index;
     }
-    if (index !== prev) {
+    if (!instant && index !== prev) {
       void pages[index].offsetWidth;
       pages[index].classList.add(index > prev ? 'slide-right' : 'slide-left');
     }

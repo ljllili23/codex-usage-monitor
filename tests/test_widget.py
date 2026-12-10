@@ -42,7 +42,7 @@ class WidgetTest(unittest.TestCase):
             before = page.evaluate(CODE)
             self.assertTrue(before['mounted'])
             self.assertEqual(before['thread'], A)
-            self.assertEqual(before['version'], 15)
+            self.assertEqual(before['version'], 16)
             host = page.locator('header > .ms-auto > [data-codex-titlebar-metrics]')
             expect(host).to_be_visible()
             speed_button = host.locator('button[data-metric="speed"]')
@@ -52,7 +52,7 @@ class WidgetTest(unittest.TestCase):
             context = context_button.locator('[data-value="context"]')
             push = f'args => {CONTROL}.update(...args)'
             self.assertEqual(page.evaluate(push, [A, before['revision'], STATS_A]), {
-                'insideTitlebar': True, 'thread': A, 'version': 15,
+                'insideTitlebar': True, 'thread': A, 'version': 16,
                 'metrics': {'speed': '≈54.4 t/s', 'ttft': '4.2 s', 'context': '17%'},
                 'detail': {'context': True, 'tokenUsage': True, 'quotaWindows': 1, 'turns': 4, 'steps': 12},
             })
@@ -85,7 +85,7 @@ class WidgetTest(unittest.TestCase):
             self.assertIsNone(page.evaluate(push, [A, before['revision'], STATS_A]))
             expect(speed).to_have_text('—')
             self.assertEqual(page.evaluate(push, [B, active['revision'], STATS_B]), {
-                'insideTitlebar': True, 'thread': B, 'version': 15,
+                'insideTitlebar': True, 'thread': B, 'version': 16,
                 'metrics': {'speed': '≈93.2 t/s', 'ttft': '1.5 s', 'context': '61%'},
                 'detail': {'context': False, 'tokenUsage': False, 'quotaWindows': 0, 'turns': 0, 'steps': 0},
             })
@@ -149,13 +149,14 @@ class WidgetTest(unittest.TestCase):
             state = page.evaluate(CODE)
             page.evaluate(f'args => {CONTROL}.update(...args)', [A, state['revision'], STATS_A])
             panel = page.get_by_role('dialog', name='当前聊天')
-            for metric in ('speed', 'ttft', 'context'):
+            for idx, metric in enumerate(('speed', 'ttft', 'context')):
                 with self.subTest(metric=metric):
                     button = page.locator(f'button[data-metric="{metric}"]')
                     button.hover()
                     expect(page.locator('aside')).to_be_visible()
                     button.click()
-                    expect(panel.get_by_role('tabpanel', name='概览')).to_be_visible()
+                    expected_tab = '概览' if idx == 0 else '用量'
+                    expect(panel.get_by_role('tabpanel', name=expected_tab)).to_be_visible()
                     expect(page.locator('aside')).not_to_be_visible()
                     expect(button).to_have_attribute('aria-expanded', 'true')
                     panel.get_by_role('tab', name='用量').click()
@@ -164,7 +165,7 @@ class WidgetTest(unittest.TestCase):
                     expect(button).to_have_attribute('aria-expanded', 'false')
                     expect(button).to_be_focused()
             page.keyboard.press('Enter')
-            expect(panel.get_by_role('tabpanel', name='概览')).to_be_visible()
+            expect(panel.get_by_role('tabpanel', name='用量')).to_be_visible()
             browser.close()
 
     def test_english_ui_for_non_chinese_locales(self):

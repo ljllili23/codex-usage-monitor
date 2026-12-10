@@ -16,9 +16,13 @@ _HISTORY_LIMIT = 30
 _MODEL_PRICING = (
     ("gpt-6.2-astra", (8.00, 0.40, 40.00)),
     ("gpt-6-astra", (10.00, 1.00, 50.00)),
+    ("gpt-5.6-astra", (8.00, 0.40, 40.00)),
     ("gpt-6.2-sol", (2.00, 0.10, 10.00)),
     ("gpt-6.1-sol", (2.00, 0.10, 10.00)),
+    ("gpt-6-sol", (2.00, 0.10, 10.00)),
+    ("gpt-5.6-sol", (2.00, 0.10, 10.00)),
     ("gpt-6.1-terra", (1.00, 0.05, 5.00)),
+    ("gpt-5.6-terra", (1.00, 0.05, 5.00)),
     ("gpt-6-luna", (0.10, 0.01, 0.50)),
     ("gpt-5.6-luna", (0.40, 0.04, 2.40)),
     ("gpt-5.4-mini", (0.75, 0.075, 4.50)),
@@ -223,21 +227,61 @@ class SessionMetrics:
                 ]
 
                 parsed_rows = []
+                rollout_by_tid = {}
+                model_ratios = {}
+                global_ratios = [0, 0, 0, 0]
                 min_ts = None
                 for tid, title, model, cwd, tok, upd, rp in rows:
                     tok_i = tok if isinstance(tok, int) and tok > 0 else 0
                     upd_i = upd if isinstance(upd, int) and upd > 0 else 0
                     if upd_i and (min_ts is None or upd_i < min_ts):
                         min_ts = upd_i
+                    tid_s = tid or ""
+                    mod_s = (model or "").strip() or "unknown"
+                    rp_s = rp or ""
                     parsed_rows.append((
-                        tid or "",
+                        tid_s,
                         (title or "").strip(),
-                        (model or "").strip() or "unknown",
+                        mod_s,
                         (cwd or "").strip(),
                         tok_i,
                         upd_i,
-                        rp or "",
+                        rp_s,
                     ))
+                    if rp_s and tok_i > 0:
+                        tu = self._read_rollout_tail(rp_s)
+                        if tu:
+                            rollout_by_tid[tid_s] = tu
+                            tot_u = tu["input"] + tu["output"]
+                            if tot_u > 0:
+                                mr = model_ratios.setdefault(mod_s, [0, 0, 0, 0])
+                                mr[0] += tot_u
+                                mr[1] += tu["input"]
+                                mr[2] += tu["cached"]
+                                mr[3] += tu["output"]
+                                global_ratios[0] += tot_u
+                                global_ratios[1] += tu["input"]
+                                global_ratios[2] += tu["cached"]
+                                global_ratios[3] += tu["output"]
+
+                def _row_usage_and_cost(tid_s, mod_s, tok_i):
+                    tu = rollout_by_tid.get(tid_s)
+                    if tu:
+                        return tu, _estimate_cost(mod_s, tu["input"], tu["cached"], tu["output"])
+                    if tok_i <= 0:
+                        return None, None
+                    mr = model_ratios.get(mod_s)
+                    ref = mr if mr and mr[0] >= 10_000 else global_ratios
+                    if ref[0] > 0:
+                        in_share = min(1.0, max(0.5, ref[1] / ref[0]))
+                        cache_of_in = min(1.0, max(0.0, ref[2] / max(1, ref[1])))
+                        out_share = max(0.0, ref[3] / ref[0])
+                    else:
+                        in_share, cache_of_in, out_share = 0.99, 0.92, 0.01
+                    est_in = round(tok_i * in_share)
+                    est_ca = round(est_in * cache_of_in)
+                    est_out = round(tok_i * out_share)
+                    return None, _estimate_cost(mod_s, est_in, est_ca, est_out)
 
                 def _build_bucket(cutoff, mode):
                     filtered = [r for r in parsed_rows if r[5] >= cutoff] if cutoff > 0 else list(parsed_rows)
@@ -271,22 +315,21 @@ class SessionMetrics:
                         sess_entry = {"id": tid, "title": (title or model)[:64], "model": model, "tokens": tok, "cost": None, "updated_at": upd}
                         if tok > 0:
                             s_list.append(sess_entry)
-                        if rp and tok > 0:
-                            tu = self._read_rollout_tail(rp)
+                        if tok > 0:
+                            tu, scost = _row_usage_and_cost(tid, model, tok)
                             if tu:
                                 u_in += tu["input"]
                                 u_cached += tu["cached"]
                                 u_out += tu["output"]
                                 u_reason += tu["reasoning"]
                                 u_cov += tok
-                                scost = _estimate_cost(model, tu["input"], tu["cached"], tu["output"])
-                                if scost is not None:
-                                    u_cost += scost
-                                    has_cost = True
-                                    sess_entry["cost"] = round(scost, 4)
-                                    mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
-                                    if pb is not None:
-                                        pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
+                            if scost is not None:
+                                u_cost += scost
+                                has_cost = True
+                                sess_entry["cost"] = round(scost, 4)
+                                mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
+                                if pb is not None:
+                                    pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
 
                         if upd > 0:
                             dt = datetime.fromtimestamp(upd)
@@ -331,7 +374,7 @@ class SessionMetrics:
                     breakdown = (
                         {"input": u_in, "cached": u_cached, "output": u_out, "reasoning": u_reason,
                          "cost": round(u_cost, 4) if has_cost else None, "coverage": coverage}
-                        if u_in > 0 else None
+                        if (u_in > 0 or has_cost) else None
                     )
                     return {
                         "sessions": tot_sessions,
@@ -368,20 +411,19 @@ class SessionMetrics:
                         pb = db["projects"].setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0, "cost": None})
                         pb["sessions"] += 1
                         pb["tokens"] += tok
-                    if rp and tok > 0:
-                        tu = self._read_rollout_tail(rp)
+                    if tok > 0:
+                        tu, scost = _row_usage_and_cost(tid, model, tok)
                         if tu:
                             db["input"] += tu["input"]
                             db["cached"] += tu["cached"]
                             db["output"] += tu["output"]
                             db["cov"] += tok
-                            scost = _estimate_cost(model, tu["input"], tu["cached"], tu["output"])
-                            if scost is not None:
-                                db["cost"] += scost
-                                db["has_cost"] = True
-                                mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
-                                if pb is not None:
-                                    pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
+                        if scost is not None:
+                            db["cost"] += scost
+                            db["has_cost"] = True
+                            mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
+                            if pb is not None:
+                                pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
                 daily_list = []
                 for dstr in sorted(daily_map):
                     db = daily_map[dstr]

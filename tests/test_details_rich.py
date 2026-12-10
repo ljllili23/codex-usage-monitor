@@ -67,6 +67,10 @@ class RichMetricsTest(unittest.TestCase):
                     (old_id, str(sessions / 'rollout-old.jsonl'), now - 10 * 86400, now - 10 * 86400, 'cli', 'openai', '/tmp/work/other-app', 'Old chat', 'read-only', 'never', 20000, 'gpt-5.3'),
                 )
                 conn.execute(
+                    "INSERT INTO threads (id, rollout_path, created_at, updated_at, source, model_provider, cwd, title, sandbox_policy, approval_mode, tokens_used, model) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    ('44444444-4444-4444-4444-444444444444', str(sessions / 'rollout-missing-old.jsonl'), now - 60 * 86400, now - 60 * 86400, 'cli', 'openai', '/tmp/work/legacy', 'Legacy rotated', 'read-only', 'never', 40000, 'gpt-5.6-sol'),
+                )
+                conn.execute(
                     "INSERT INTO thread_spawn_edges VALUES (?, ?, ?)",
                     (parent_id, child_id, 'completed'),
                 )
@@ -174,6 +178,8 @@ class RichMetricsTest(unittest.TestCase):
             self.assertEqual(detail['history']['today']['top_models'][0]['name'], 'gpt-5.4')
             self.assertEqual(detail['history']['h24']['sessions'], 2)
             self.assertEqual(detail['history']['d30']['sessions'], 3)
+            self.assertEqual(detail['history']['all']['sessions'], 4)
+            self.assertGreater(detail['history']['all']['breakdown']['cost'], detail['history']['d30']['breakdown']['cost'])
             self.assertEqual(len(detail['history']['d30']['top_projects']), 2)
             self.assertTrue(len(detail['history']['d30']['trend']) >= 1)
             self.assertTrue(len(detail['history']['daily']) >= 1)
@@ -326,6 +332,8 @@ class RichDetailsUiTest(unittest.TestCase):
 
             panel.get_by_role('button', name='30d').click()
             self.assertIn('Peak 11/25 · 620.0k', panel.inner_text())
+            glider_tf = panel.locator('[data-usage-ranges] .pill-glider').evaluate('el => el.style.transform')
+            self.assertIn('translateX(', glider_tf)
             panel.get_by_role('button', name='Workspaces (1)').click()
             self.assertIn('codex-monitor', panel.inner_text())
             panel.get_by_role('button', name='Sessions (1)').click()
@@ -371,9 +379,19 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('Fastest', analytics_text)
             self.assertIn('Median TTFT', analytics_text)
             self.assertIn('Avg Call Span', analytics_text)
+            self.assertIn('Session Trend', analytics_text)
+            self.assertIn('Trend Fit', analytics_text)
+            self.assertIn('LOESS', analytics_text)
+            self.assertIn('Models Summary', analytics_text)
             self.assertIn('Step Breakdown', analytics_text)
             self.assertIn('File Edit', analytics_text)
             self.assertIn('exec_command', analytics_text)
+            self.assertGreaterEqual(panel.locator('[data-a-fit-svg] circle').count(), 2)
+            panel.locator('[data-a-fit-metrics]').get_by_role('button', name='Cache').click()
+            self.assertIn('avg 80.0%', panel.inner_text())
+            panel.locator('.session-close').click()
+            page.locator('button[data-metric="speed"]').click()
+            self.assertEqual(panel.locator('.session-tab[aria-selected="true"]').get_attribute('id'), 'ct-tab-steps')
             browser.close()
 
     def test_detects_new_chat_with_empty_hidden_composer_banner(self):
