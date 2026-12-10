@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Download the macOS package](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
 
-A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick view or click the chevron for **Overview** (概览), **Usage** (用量), and **Steps** (步骤). The interface is in Simplified Chinese.
+A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick view. Click any metric or the chevron to open **Overview** (概览), **Usage** (用量), and **Steps** (步骤). The interface is in Simplified Chinese.
 
 ![Synthetic preview of Codex Usage Monitor](docs/preview.png)
 

@@ -2,7 +2,7 @@
   'use strict';
 
   const key = Symbol.for('local.codex.titlebar.metrics.v1');
-  const version = 3;
+  const version = 4;
   const previous = window[key];
   if (previous?.version === version) return previous.status();
 
@@ -71,11 +71,11 @@
       .note { margin: 0; color: var(--ct-muted); font-size: 11px; line-height: 1.45; }
     </style>
     <div class="strip" role="group" aria-label="当前聊天的性能指标">
-      <button class="metric" data-metric="speed" type="button" aria-controls="ct-detail" aria-expanded="false"><b data-value="speed">—</b></button>
+      <button class="metric" data-metric="speed" type="button" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"><b data-value="speed">—</b></button>
       <span class="rule" aria-hidden="true"></span>
-      <button class="metric" data-metric="ttft" type="button" aria-controls="ct-detail" aria-expanded="false"><span class="unit-label">首 token</span><b data-value="ttft">—</b></button>
+      <button class="metric" data-metric="ttft" type="button" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"><span class="unit-label">首 token</span><b data-value="ttft">—</b></button>
       <span class="rule" aria-hidden="true"></span>
-      <button class="metric" data-metric="context" type="button" aria-controls="ct-detail" aria-expanded="false"><span class="ring" aria-hidden="true"></span><b data-value="context">—</b></button>
+      <button class="metric" data-metric="context" type="button" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"><span class="ring" aria-hidden="true"></span><b data-value="context">—</b></button>
       <button class="metric detail-trigger" type="button" aria-label="会话详情" aria-haspopup="dialog" aria-controls="ct-session-detail" aria-expanded="false"></button>
     </div>
     <aside id="ct-detail" popover="manual" role="region" aria-labelledby="ct-heading">
@@ -101,7 +101,6 @@
   let titlebar = null;
   let refreshTimer = 0;
   let hideTimer = 0;
-  let pinned = false;
   let activeButton = null;
   let lastMetrics = '';
   let currentMetrics = empty;
@@ -215,49 +214,43 @@
   }
 
   function closeCard() {
-    pinned = false;
     if (card.matches(':popover-open')) card.hidePopover();
-    activeButton?.setAttribute('aria-expanded', 'false');
     activeButton = null;
   }
 
   function showCard(button) {
     if (!host.isConnected || !visible(host) || sessionDetails.isOpen()) return;
-    if (activeButton !== button) {
-      activeButton?.setAttribute('aria-expanded', 'false');
-      activeButton = button;
-      pinned = false;
-    }
+    activeButton = button;
     if (!card.matches(':popover-open')) card.showPopover();
     paintCard();
     const rect = button.getBoundingClientRect();
     const centered = (rect.left + rect.right - card.offsetWidth) / 2;
     card.style.left = `${Math.max(8, Math.min(centered, innerWidth - card.offsetWidth - 8))}px`;
     card.style.top = `${rect.bottom + 7}px`;
-    button.setAttribute('aria-expanded', 'true');
   }
 
   function scheduleClose() {
     clearTimeout(hideTimer);
-    if (!pinned) hideTimer = setTimeout(closeCard, 150);
+    hideTimer = setTimeout(closeCard, 150);
+  }
+
+  function openDetails(button) {
+    clearTimeout(hideTimer);
+    closeCard();
+    sessionDetails.open(button);
   }
 
   for (const button of buttons) {
     button.addEventListener('pointerenter', () => { clearTimeout(hideTimer); showCard(button); });
     button.addEventListener('pointerleave', scheduleClose);
     button.addEventListener('blur', scheduleClose);
-    button.addEventListener('click', () => {
-      clearTimeout(hideTimer);
-      if (pinned && activeButton === button) closeCard();
-      else { showCard(button); pinned = true; }
-    });
+    button.addEventListener('click', () => openDetails(button));
   }
   card.addEventListener('pointerenter', () => clearTimeout(hideTimer));
   card.addEventListener('pointerleave', scheduleClose);
   detailTrigger.addEventListener('click', () => {
-    closeCard();
     if (sessionDetails.isOpen()) sessionDetails.close();
-    else sessionDetails.open();
+    else openDetails(detailTrigger);
   });
   const dismiss = event => {
     if (!event.composedPath().includes(host)) {

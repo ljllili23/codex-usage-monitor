@@ -2,7 +2,7 @@
 
 [English](README.md) · [下载 macOS 版本](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
 
-适用于 macOS ChatGPT 桌面应用的 Codex 标题栏工具。悬停可看单项指标，点击末端箭头可打开**概览、用量和步骤**。读数随选中的聊天切换。
+适用于 macOS ChatGPT 桌面应用的 Codex 标题栏工具。悬停可看单项指标，点击任意指标或末端箭头可打开**概览、用量和步骤**。读数随选中的聊天切换。
 
 ![Codex Usage Monitor 合成示例](docs/preview.png)
 

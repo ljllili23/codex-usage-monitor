@@ -124,6 +124,7 @@ function createSessionDetails(shadow, trigger) {
   let readings = {};
   let activeTab = 0;
   let lastThread = null;
+  let invoker = trigger;
   const query = selector => panel.querySelector(selector);
   const isOpen = () => panel.matches(':popover-open');
   const number = value => Number.isFinite(value) ? format.format(value) : '—';
@@ -252,18 +253,21 @@ function createSessionDetails(shadow, trigger) {
     panel.style.maxHeight = `${Math.max(140, innerHeight - bounds.bottom - 16)}px`;
   }
 
-  function open() {
+  function open(button) {
+    invoker.setAttribute('aria-expanded', 'false');
+    invoker = button;
     if (!isOpen()) panel.showPopover();
     trigger.setAttribute('aria-expanded', 'true');
-    render();
+    invoker.setAttribute('aria-expanded', 'true');
+    select(invoker === trigger ? activeTab : 0, true);
     position();
-    tabs[activeTab].focus();
   }
 
   function close(focus = false) {
     if (isOpen()) panel.hidePopover();
     trigger.setAttribute('aria-expanded', 'false');
-    if (focus) trigger.focus();
+    invoker.setAttribute('aria-expanded', 'false');
+    if (focus) invoker.focus();
   }
 
   function select(index, focus = false) {

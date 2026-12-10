@@ -23,7 +23,7 @@ DETAILS_JS = Path(__file__).with_name('details.js').read_text(encoding='utf-8')
 TITLEBAR_JS = Path(__file__).with_name('widget.js').read_text(encoding='utf-8')
 WIDGET = f'(() => {{\n{DETAILS_JS}\nreturn {TITLEBAR_JS}\n}})()'
 CONTROLLER = "window[Symbol.for('local.codex.titlebar.metrics.v1')]"
-WIDGET_VERSION = 3
+WIDGET_VERSION = 4
 HTTP = build_opener(ProxyHandler({}))
 POLL_SECONDS = 0.85
 

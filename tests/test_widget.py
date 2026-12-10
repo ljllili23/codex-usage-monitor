@@ -42,7 +42,7 @@ class WidgetTest(unittest.TestCase):
             before = page.evaluate(CODE)
             self.assertTrue(before['mounted'])
             self.assertEqual(before['thread'], A)
-            self.assertEqual(before['version'], 3)
+            self.assertEqual(before['version'], 4)
             host = page.locator('header > .ms-auto > [data-codex-titlebar-metrics]')
             expect(host).to_be_visible()
             speed_button = host.locator('button[data-metric="speed"]')
@@ -52,7 +52,7 @@ class WidgetTest(unittest.TestCase):
             context = context_button.locator('[data-value="context"]')
             push = f'args => {CONTROL}.update(...args)'
             self.assertEqual(page.evaluate(push, [A, before['revision'], STATS_A]), {
-                'insideTitlebar': True, 'thread': A, 'version': 3,
+                'insideTitlebar': True, 'thread': A, 'version': 4,
                 'metrics': {'speed': '≈54.4 t/s', 'ttft': '4.2 s', 'context': '17%'},
                 'detail': {'context': True, 'tokenUsage': True, 'quotaWindows': 1, 'turns': 4, 'steps': 12},
             })
@@ -68,8 +68,7 @@ class WidgetTest(unittest.TestCase):
             expect(host.get_by_role('region', name='首 token 延迟')).to_contain_text('4.2 s')
             page.keyboard.press('Escape')
             expect(host.locator('aside')).not_to_be_visible()
-            context_button.focus()
-            page.keyboard.press('Enter')
+            context_button.hover()
             expect(host.get_by_role('region', name='上下文占用')).to_contain_text('剩余 83%')
             page.keyboard.press('Escape')
 
@@ -86,7 +85,7 @@ class WidgetTest(unittest.TestCase):
             self.assertIsNone(page.evaluate(push, [A, before['revision'], STATS_A]))
             expect(speed).to_have_text('—')
             self.assertEqual(page.evaluate(push, [B, active['revision'], STATS_B]), {
-                'insideTitlebar': True, 'thread': B, 'version': 3,
+                'insideTitlebar': True, 'thread': B, 'version': 4,
                 'metrics': {'speed': '≈93.2 t/s', 'ttft': '1.5 s', 'context': '61%'},
                 'detail': {'context': False, 'tokenUsage': False, 'quotaWindows': 0, 'turns': 0, 'steps': 0},
             })
@@ -140,6 +139,32 @@ class WidgetTest(unittest.TestCase):
             page.keyboard.press('Escape')
             expect(panel).not_to_be_visible()
             expect(trigger).to_be_focused()
+            browser.close()
+
+    def test_each_titlebar_metric_opens_full_details(self):
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel='chrome', headless=True)
+            page = browser.new_page(viewport={'width': 830, 'height': 520})
+            page.set_content(FIXTURE)
+            state = page.evaluate(CODE)
+            page.evaluate(f'args => {CONTROL}.update(...args)', [A, state['revision'], STATS_A])
+            panel = page.get_by_role('dialog', name='当前聊天')
+            for metric in ('speed', 'ttft', 'context'):
+                with self.subTest(metric=metric):
+                    button = page.locator(f'button[data-metric="{metric}"]')
+                    button.hover()
+                    expect(page.locator('aside')).to_be_visible()
+                    button.click()
+                    expect(panel.get_by_role('tabpanel', name='概览')).to_be_visible()
+                    expect(page.locator('aside')).not_to_be_visible()
+                    expect(button).to_have_attribute('aria-expanded', 'true')
+                    panel.get_by_role('tab', name='用量').click()
+                    page.keyboard.press('Escape')
+                    expect(panel).not_to_be_visible()
+                    expect(button).to_have_attribute('aria-expanded', 'false')
+                    expect(button).to_be_focused()
+            page.keyboard.press('Enter')
+            expect(panel.get_by_role('tabpanel', name='概览')).to_be_visible()
             browser.close()
 
 
