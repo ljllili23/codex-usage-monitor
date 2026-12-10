@@ -168,8 +168,11 @@ class RichMetricsTest(unittest.TestCase):
             self.assertEqual(detail['subagents']['items'][0]['status'], 'completed')
             self.assertEqual(detail['history']['today']['sessions'], 2)
             self.assertEqual(detail['history']['today']['top_models'][0]['name'], 'gpt-5.4')
+            self.assertEqual(detail['history']['h24']['sessions'], 2)
             self.assertEqual(detail['history']['d30']['sessions'], 3)
             self.assertEqual(len(detail['history']['d30']['top_projects']), 2)
+            self.assertTrue(len(detail['history']['d30']['trend']) >= 1)
+            self.assertEqual(detail['history']['all']['top_sessions'][0]['id'], parent_id)
 
 
 class RichDetailsUiTest(unittest.TestCase):
@@ -221,26 +224,42 @@ class RichDetailsUiTest(unittest.TestCase):
                 },
                 'history': {
                     'today': {
-                        'sessions': 4, 'tokens': 120000,
-                        'top_models': [{'name': 'gpt-5.4-mini', 'sessions': 4, 'tokens': 120000}],
+                        'sessions': 4, 'tokens': 120000, 'start_ts': 1796832000, 'end_ts': 1796889000,
+                        'trend_kind': 'hourly',
+                        'trend': [{'label': '09:00', 'tokens': 40000, 'sessions': 1}, {'label': '10:00', 'tokens': 80000, 'sessions': 3}],
+                        'peak': {'label': '10:00', 'tokens': 80000},
+                        'breakdown': {'input': 118000, 'cached': 100000, 'output': 2000, 'reasoning': 400, 'coverage': 1.0},
+                        'top_models': [{'name': 'gpt-6-luna', 'sessions': 4, 'tokens': 120000}],
                         'top_projects': [{'path': '/Users/dev/today-proj', 'name': 'today-proj', 'sessions': 4, 'tokens': 120000}],
+                        'top_sessions': [{'id': 's1', 'title': 'Fix chat routing', 'model': 'gpt-6-luna', 'tokens': 80000}],
                     },
-                    'd7': {
-                        'sessions': 12, 'tokens': 540000,
-                        'top_models': [{'name': 'gpt-5.4', 'sessions': 10, 'tokens': 500000}],
-                        'top_projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 12, 'tokens': 540000}],
-                    },
+                    'h24': {'sessions': 5, 'tokens': 240000, 'start_ts': 1796802600, 'end_ts': 1796889000, 'trend_kind': 'hourly', 'trend': [], 'top_models': [], 'top_projects': [], 'top_sessions': []},
+                    'd7': {'sessions': 12, 'tokens': 540000, 'start_ts': 1796342400, 'end_ts': 1796889000, 'trend_kind': 'daily', 'trend': [], 'top_models': [], 'top_projects': [], 'top_sessions': []},
+                    'd14': {'sessions': 18, 'tokens': 840000, 'start_ts': 1795737600, 'end_ts': 1796889000, 'trend_kind': 'daily', 'trend': [], 'top_models': [], 'top_projects': [], 'top_sessions': []},
                     'd30': {
-                        'sessions': 30, 'tokens': 1500000,
-                        'top_models': [{'name': 'gpt-5.4', 'sessions': 25, 'tokens': 1300000}],
+                        'sessions': 30, 'tokens': 1500000, 'start_ts': 1794355200, 'end_ts': 1796889000,
+                        'trend_kind': 'daily',
+                        'trend': [
+                            {'label': '11/15', 'tokens': 100000, 'sessions': 2},
+                            {'label': '11/25', 'tokens': 620000, 'sessions': 8},
+                            {'label': '12/10', 'tokens': 280000, 'sessions': 5},
+                        ],
+                        'peak': {'label': '11/25', 'tokens': 620000},
+                        'breakdown': {'input': 1480000, 'cached': 1350000, 'output': 20000, 'reasoning': 5000, 'coverage': 1.0},
+                        'top_models': [{'name': 'gpt-6.2-sol', 'sessions': 25, 'tokens': 1300000}],
                         'top_projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 20, 'tokens': 1100000}],
+                        'top_sessions': [{'id': 's2', 'title': 'Build Usage Trend', 'model': 'gpt-6.2-sol', 'tokens': 620000}],
                     },
                     'all': {
-                        'sessions': 42, 'tokens': 2100000,
-                        'top_models': [{'name': 'gpt-5.3-codex', 'sessions': 42, 'tokens': 2100000}],
+                        'sessions': 42, 'tokens': 2100000, 'start_ts': 1790000000, 'end_ts': 1796889000,
+                        'trend_kind': 'weekly',
+                        'trend': [{'label': '10/01', 'tokens': 900000, 'sessions': 12}, {'label': '11/25', 'tokens': 1200000, 'sessions': 30}],
+                        'peak': {'label': '11/25', 'tokens': 1200000},
+                        'top_models': [{'name': 'gpt-6.1-sol', 'sessions': 42, 'tokens': 2100000}],
                         'top_projects': [{'path': '/Users/dev/all-proj', 'name': 'all-proj', 'sessions': 42, 'tokens': 2100000}],
+                        'top_sessions': [{'id': 's3', 'title': 'Legacy session', 'model': 'gpt-6.1-sol', 'tokens': 900000}],
                     },
-                    'top_models': [{'name': 'gpt-5.4', 'sessions': 25, 'tokens': 1300000}],
+                    'top_models': [{'name': 'gpt-6.2-sol', 'sessions': 25, 'tokens': 1300000}],
                     'top_projects': [{'path': '/Users/dev/codex-monitor', 'name': 'codex-monitor', 'sessions': 20, 'tokens': 1100000}],
                 },
                 'turns': [{'status': 'completed', 'duration_ms': 3200, 'ttft_ms': 1200}],
@@ -267,6 +286,8 @@ class RichDetailsUiTest(unittest.TestCase):
 
             panel.get_by_role('tab', name='Usage').click()
             usage_text = panel.inner_text()
+            self.assertIn('Cache Hit Rate', usage_text)
+            self.assertIn('New Input', usage_text)
             self.assertIn('By Model', usage_text)
             self.assertIn('Audit UI', usage_text)
             self.assertIn('exec_command', usage_text)
@@ -279,19 +300,19 @@ class RichDetailsUiTest(unittest.TestCase):
 
             panel.get_by_role('tab', name='History').click()
             hist_text = panel.inner_text()
-            self.assertIn('Top Models (30d)', hist_text)
-            self.assertIn('Top Workspaces (30d)', hist_text)
-            self.assertIn('2.1M', hist_text)
-            panel.locator('.session-history-card').first.click()
-            today_text = panel.inner_text()
-            self.assertIn('Top Models (Today)', today_text)
-            self.assertIn('gpt-5.4-mini', today_text)
-            self.assertIn('today-proj', today_text)
-            panel.locator('.session-history-card').last.click()
-            all_text = panel.inner_text()
-            self.assertIn('Top Models (All Time)', all_text)
-            self.assertIn('gpt-5.3-codex', all_text)
-            self.assertIn('all-proj', all_text)
+            self.assertIn('Usage Trend', hist_text)
+            self.assertIn('Peak 11/25 · 620.0k', hist_text)
+            self.assertIn('gpt-6.2-sol', hist_text)
+            panel.get_by_role('button', name='Workspaces (1)').click()
+            self.assertIn('codex-monitor', panel.inner_text())
+            panel.get_by_role('button', name='Sessions (1)').click()
+            self.assertIn('Build Usage Trend', panel.inner_text())
+            panel.get_by_role('button', name='Today').click()
+            self.assertIn('Peak 10:00 · 80.0k', panel.inner_text())
+            self.assertIn('Fix chat routing', panel.inner_text())
+            panel.get_by_role('button', name='All').click()
+            self.assertIn('2.1M', panel.inner_text())
+            self.assertIn('Legacy session', panel.inner_text())
             browser.close()
 
     def test_detects_new_chat_with_empty_hidden_composer_banner(self):

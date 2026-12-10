@@ -14,9 +14,9 @@ The monitor reads local Codex rollout records and SQLite session metadata (`~/.c
 
 - **Session header badges**: active model & reasoning effort, workspace folder & git branch, compaction count, and approval/sandbox policy.
 - **Overview**: generation speed, time to first token (TTFT), weighted average speed, model call count, cache hit rate, subagent summary, context window cache split, and recorded account quota windows.
-- **Usage**: latest/session token breakdown (input, cached, output, reasoning), per-model call and token table, spawned subagents with status & token usage, and top called tools.
+- **Usage**: Antigravity-style session hero summary (`Total Tokens`, `Reasoning`, `Cache Hit Rate`, color-keyed `New Input` / `Cache Read` / `Output` stacked bar), latest/session token table, per-model call and token table, spawned subagents with status & token usage, and top called tools.
 - **Steps**: recent turns with duration & TTFT, recent model calls (`token_usage_record`), and recent steps with target commands/MCP tools and failed markers.
-- **History**: cross-session token and session totals (`Today`, `7 Days`, `30 Days`, `All Time`), plus 30-day top models and top workspaces.
+- **History**: interactive date-range selector (`Today`, `24h`, `7d`, `14d`, `30d`, `All`) with stacked input/cache/output breakdown, an interactive smooth SVG **Usage Trend** area chart (peak badge + hover crosshair), and a segmented breakdown (`Models`, `Workspaces`, `Sessions`) sortable by tokens or sessions from `~/.codex/state_5.sqlite`.
 
 Generation speed is estimated from completed output segments, and the chat average is weighted by segment duration. Context occupancy uses the latest recorded input token count and context window, with a cached and uncached split when available.
 

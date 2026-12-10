@@ -1,6 +1,6 @@
 """Read a small set of metrics from a specific Codex rollout, without modifying it."""
 import copy
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import math
 import os
@@ -45,6 +45,7 @@ class SessionMetrics:
         self._paths = {}
         self._thread_db_cache = {}
         self._history_cache = None
+        self._tail_cache = {}
 
     @staticmethod
     def _empty():
@@ -159,60 +160,182 @@ class SessionMetrics:
             meta["git_branch"] = thread_entry["git_branch"]
         detail["subagents"] = copy.deepcopy(thread_entry["subagents"])
 
-        if self._history_cache is None or now - self._history_cache["at"] >= 15.0:
+        if self._history_cache is None or now - self._history_cache["at"] >= 30.0:
             history = None
             try:
                 with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=0.3)) as conn:
-                    now_epoch = time.time()
-                    local_now = datetime.fromtimestamp(now_epoch)
-                    today_start = int(local_now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp())
-                    d7_start = int(now_epoch - 7 * 86400)
-                    d30_start = int(now_epoch - 30 * 86400)
-                    row = conn.execute(
-                        "SELECT "
-                        "COUNT(*), COALESCE(SUM(tokens_used), 0), "
-                        "SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END), COALESCE(SUM(CASE WHEN updated_at >= ? THEN tokens_used ELSE 0 END), 0), "
-                        "SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END), COALESCE(SUM(CASE WHEN updated_at >= ? THEN tokens_used ELSE 0 END), 0), "
-                        "SUM(CASE WHEN updated_at >= ? THEN 1 ELSE 0 END), COALESCE(SUM(CASE WHEN updated_at >= ? THEN tokens_used ELSE 0 END), 0) "
-                        "FROM threads",
-                        (today_start, today_start, d7_start, d7_start, d30_start, d30_start),
-                    ).fetchone()
-                    def _breakdown(cutoff):
-                        models = [
-                            {"name": r[0] or "unknown", "sessions": r[1], "tokens": r[2]}
-                            for r in conn.execute(
-                                "SELECT COALESCE(NULLIF(model, ''), 'unknown') AS m, COUNT(*), COALESCE(SUM(tokens_used), 0) "
-                                "FROM threads WHERE updated_at >= ? GROUP BY m ORDER BY 3 DESC LIMIT 6",
-                                (cutoff,),
-                            ).fetchall()
-                        ]
-                        projects = [
-                            {"path": r[0] or "", "name": Path(r[0]).name or r[0] if r[0] else "—", "sessions": r[1], "tokens": r[2]}
-                            for r in conn.execute(
-                                "SELECT COALESCE(cwd, '') AS c, COUNT(*), COALESCE(SUM(tokens_used), 0) "
-                                "FROM threads WHERE updated_at >= ? AND COALESCE(cwd, '') != '' GROUP BY c ORDER BY 3 DESC LIMIT 6",
-                                (cutoff,),
-                            ).fetchall()
-                        ]
-                        return models, projects
+                    rows = conn.execute(
+                        "SELECT id, title, model, cwd, tokens_used, updated_at, rollout_path FROM threads"
+                    ).fetchall()
+                now_epoch = time.time()
+                local_now = datetime.fromtimestamp(now_epoch)
+                today_dt = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+                today_start = int(today_dt.timestamp())
+                windows = [
+                    ("today", today_start, "hourly"),
+                    ("h24", int(now_epoch - 86400), "hourly"),
+                    ("d7", int((today_dt - timedelta(days=6)).timestamp()), "daily"),
+                    ("d14", int((today_dt - timedelta(days=13)).timestamp()), "daily"),
+                    ("d30", int((today_dt - timedelta(days=29)).timestamp()), "daily"),
+                    ("all", 0, "auto"),
+                ]
 
-                    if row:
-                        today_m, today_p = _breakdown(today_start)
-                        d7_m, d7_p = _breakdown(d7_start)
-                        d30_m, d30_p = _breakdown(d30_start)
-                        all_m, all_p = _breakdown(0)
-                        history = {
-                            "all": {"sessions": row[0] or 0, "tokens": row[1] or 0, "top_models": all_m, "top_projects": all_p},
-                            "today": {"sessions": row[2] or 0, "tokens": row[3] or 0, "top_models": today_m, "top_projects": today_p},
-                            "d7": {"sessions": row[4] or 0, "tokens": row[5] or 0, "top_models": d7_m, "top_projects": d7_p},
-                            "d30": {"sessions": row[6] or 0, "tokens": row[7] or 0, "top_models": d30_m, "top_projects": d30_p},
-                            "top_models": d30_m,
-                            "top_projects": d30_p,
-                        }
+                parsed_rows = []
+                min_ts = None
+                for tid, title, model, cwd, tok, upd, rp in rows:
+                    tok_i = tok if isinstance(tok, int) and tok > 0 else 0
+                    upd_i = upd if isinstance(upd, int) and upd > 0 else 0
+                    if upd_i and (min_ts is None or upd_i < min_ts):
+                        min_ts = upd_i
+                    parsed_rows.append((
+                        tid or "",
+                        (title or "").strip(),
+                        (model or "").strip() or "unknown",
+                        (cwd or "").strip(),
+                        tok_i,
+                        upd_i,
+                        rp or "",
+                    ))
+
+                def _build_bucket(cutoff, mode):
+                    filtered = [r for r in parsed_rows if r[5] >= cutoff] if cutoff > 0 else list(parsed_rows)
+                    tot_sessions = len(filtered)
+                    tot_tokens = sum(r[4] for r in filtered)
+                    start_bound = cutoff if cutoff > 0 else (min_ts or today_start)
+                    end_bound = int(now_epoch)
+
+                    m_agg = {}
+                    p_agg = {}
+                    s_list = []
+                    u_in = u_cached = u_out = u_reason = u_cov = 0
+                    t_map = {}
+
+                    effective_mode = mode
+                    if effective_mode == "auto":
+                        span_days = max(1, (end_bound - start_bound) // 86400 + 1)
+                        effective_mode = "daily" if span_days <= 45 else "weekly"
+
+                    for tid, title, model, cwd, tok, upd, rp in filtered:
+                        mb = m_agg.setdefault(model, {"name": model, "sessions": 0, "tokens": 0})
+                        mb["sessions"] += 1
+                        mb["tokens"] += tok
+                        if cwd:
+                            pb = p_agg.setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0})
+                            pb["sessions"] += 1
+                            pb["tokens"] += tok
+                        if tok > 0:
+                            s_list.append({"id": tid, "title": (title or model)[:64], "model": model, "tokens": tok, "updated_at": upd})
+                        if rp and tok > 0:
+                            tu = self._read_rollout_tail(rp)
+                            if tu:
+                                u_in += tu["input"]
+                                u_cached += tu["cached"]
+                                u_out += tu["output"]
+                                u_reason += tu["reasoning"]
+                                u_cov += tok
+
+                        if upd > 0:
+                            dt = datetime.fromtimestamp(upd)
+                            if effective_mode == "hourly":
+                                key = dt.replace(minute=0, second=0, microsecond=0)
+                            elif effective_mode == "weekly":
+                                key = dt.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=dt.weekday())
+                            else:
+                                key = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+                            tb = t_map.setdefault(key, {"tokens": 0, "sessions": 0})
+                            tb["tokens"] += tok
+                            tb["sessions"] += 1
+
+                    trend = []
+                    if effective_mode == "hourly":
+                        cur = datetime.fromtimestamp(start_bound).replace(minute=0, second=0, microsecond=0)
+                        end_dt = local_now.replace(minute=0, second=0, microsecond=0)
+                        while cur <= end_dt:
+                            tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
+                            trend.append({"label": cur.strftime("%H:00"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
+                            cur += timedelta(hours=1)
+                    elif effective_mode == "weekly":
+                        s_dt = datetime.fromtimestamp(start_bound).replace(hour=0, minute=0, second=0, microsecond=0)
+                        cur = s_dt - timedelta(days=s_dt.weekday())
+                        end_dt = today_dt - timedelta(days=today_dt.weekday())
+                        while cur <= end_dt:
+                            tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
+                            trend.append({"label": cur.strftime("%m/%d"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
+                            cur += timedelta(days=7)
+                    else:
+                        cur = datetime.fromtimestamp(start_bound).replace(hour=0, minute=0, second=0, microsecond=0)
+                        while cur <= today_dt:
+                            tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
+                            trend.append({"label": cur.strftime("%m/%d"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
+                            cur += timedelta(days=1)
+
+                    peak = max(trend, key=lambda x: x["tokens"], default=None)
+                    top_models = sorted(m_agg.values(), key=lambda x: x["tokens"], reverse=True)[:7]
+                    top_projects = sorted(p_agg.values(), key=lambda x: x["tokens"], reverse=True)[:7]
+                    top_sessions = sorted(s_list, key=lambda x: x["tokens"], reverse=True)[:10]
+                    coverage = round(u_cov / tot_tokens, 3) if tot_tokens > 0 else 0.0
+                    breakdown = (
+                        {"input": u_in, "cached": u_cached, "output": u_out, "reasoning": u_reason, "coverage": coverage}
+                        if u_in > 0 else None
+                    )
+                    return {
+                        "sessions": tot_sessions,
+                        "tokens": tot_tokens,
+                        "start_ts": start_bound,
+                        "end_ts": end_bound,
+                        "trend_kind": effective_mode,
+                        "trend": trend,
+                        "peak": {"label": peak["label"], "tokens": peak["tokens"]} if peak and peak["tokens"] > 0 else None,
+                        "breakdown": breakdown,
+                        "top_models": top_models,
+                        "top_projects": top_projects,
+                        "top_sessions": top_sessions,
+                    }
+
+                history = {key: _build_bucket(cutoff, mode) for key, cutoff, mode in windows}
+                history["top_models"] = history["d30"]["top_models"]
+                history["top_projects"] = history["d30"]["top_projects"]
             except sqlite3.Error:
                 history = None
             self._history_cache = {"at": now, "data": history}
         detail["history"] = copy.deepcopy(self._history_cache["data"])
+
+    def _read_rollout_tail(self, path_str):
+        try:
+            path = Path(path_str)
+            stat = path.stat()
+        except OSError:
+            return None
+        cached = self._tail_cache.get(path_str)
+        if cached and cached[0] == stat.st_mtime_ns and cached[1] == stat.st_size:
+            return cached[2]
+        result = None
+        try:
+            with path.open("rb") as fp:
+                if stat.st_size > 12288:
+                    fp.seek(stat.st_size - 12288)
+                lines = fp.read().decode("utf-8", "ignore").splitlines()
+            for line in reversed(lines):
+                if '"total_token_usage"' not in line:
+                    continue
+                record = json.loads(line)
+                payload = record.get("payload") if isinstance(record, dict) else None
+                info = payload.get("info") if isinstance(payload, dict) else None
+                usage = _usage(info.get("total_token_usage") if isinstance(info, dict) else None)
+                if usage:
+                    result = {
+                        "input": usage.get("input") or 0,
+                        "cached": usage.get("cached") or 0,
+                        "output": usage.get("output") or 0,
+                        "reasoning": usage.get("reasoning") or 0,
+                    }
+                    break
+        except (OSError, ValueError):
+            result = None
+        if len(self._tail_cache) > 2000:
+            self._tail_cache.pop(next(iter(self._tail_cache)))
+        self._tail_cache[path_str] = (stat.st_mtime_ns, stat.st_size, result)
+        return result
 
     def _scan(self, path, thread_id):
         try:
