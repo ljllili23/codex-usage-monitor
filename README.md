@@ -2,7 +2,7 @@
 
 [简体中文](README.zh-CN.md) · [Download the macOS package](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
 
-A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick card preview. Click any metric or the chevron to open **Overview**, **Usage**, and **Steps**. Automatically adapts to macOS **Light / Dark mode** and **English / Simplified Chinese** system locale.
+A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS and Windows. Hover over a metric for a quick card preview. Click any metric or the chevron to open **Overview**, **Usage**, and **Steps**. Automatically adapts to **Light / Dark mode** and **English / Simplified Chinese** system locale.
 
 ![Preview of Codex Usage Monitor Overview](docs/preview-overview.png)
 
@@ -23,7 +23,27 @@ Generation speed is estimated from completed output segments, and the chat avera
 
 Quota figures are account-level snapshots with their recorded time and reset time. Estimated API costs are calculated per request from published OpenAI API standard rates (uncached input, cached input, and output/reasoning); unrecognized models show `—`.
 
-## Requirements and installation
+## Windows installation
+
+Install the ChatGPT desktop app from the Microsoft Store and Python 3.10 or newer. Run the installer from PowerShell in the source folder.
+
+```powershell
+py -3 .\install_windows.py
+```
+
+The installer creates a dedicated Python environment in `%LOCALAPPDATA%\Codex Usage Monitor` and adds **Codex Usage Monitor** to your Start menu. If ChatGPT is open, quit it with `Ctrl+Q` first. Then open **Codex Usage Monitor** from Start and select a Codex chat. The monitor uses the loopback-only debugging connection and stops when ChatGPT exits. Logs are stored in `%LOCALAPPDATA%\Codex Usage Monitor\monitor.log`.
+
+### Automatically load from the original Windows app icon
+
+```powershell
+py -3 .\install_windows.py --enable-autostart
+```
+
+Use the original **ChatGPT** icon in Start or on the taskbar. A helper starts at Windows sign-in and waits for a fresh foreground launch. The app may briefly quit and reopen to enable the titlebar. The helper skips this step when it detects input or a Codex session write after launch. An ordinary ChatGPT session already open at installation can finish before you quit with `Ctrl+Q` and open it from the original icon.
+
+Use `py -3 .\install_windows.py --disable-autostart` to stop automatic loading. Startup logs are in `%LOCALAPPDATA%\Codex Usage Monitor\autostart.log`.
+
+## macOS installation
 
 - macOS with the ChatGPT desktop app and Codex available. Tested on macOS 26.5.1 with ChatGPT desktop build `26.1201.41126`. App updates can change the titlebar and chat selectors.
 - Python 3.10 or newer.
@@ -59,12 +79,15 @@ To disable automatic loading, run `.venv/bin/python install_app.py --disable-aut
 
 ## Tests
 
-From a source checkout with Google Chrome installed, install Playwright and run the suite.
+From a source checkout with Google Chrome installed, install Playwright and its test browser, then run the suite.
 
 ```sh
 .venv/bin/python -m pip install playwright
+.venv/bin/python -m playwright install chromium
 .venv/bin/python -m unittest discover -s tests
 ```
+
+On Windows, create the test environment with `py -3 -m venv .venv`. Use `.venv\Scripts\python.exe` in place of `.venv/bin/python` and install `requirements.txt` before running the suite.
 
 ## References and inspiration
 

@@ -1,6 +1,6 @@
 """Mount only the title-bar metrics widget in a local Codex renderer."""
 import argparse
-import fcntl
+import errno
 import json
 import os
 from pathlib import Path
@@ -19,9 +19,17 @@ import websocket
 
 from metrics import SessionMetrics
 
+if sys.platform == 'win32':
+    import msvcrt
+
+    import windows_app
+else:
+    import fcntl
+
 
 APP = Path('/Applications/ChatGPT.app')
-STATE_DIR = Path.home() / 'Library' / 'Application Support' / 'Codex Usage Monitor'
+STATE_DIR = (windows_app.state_directory() if sys.platform == 'win32' else
+             Path.home() / 'Library' / 'Application Support' / 'Codex Usage Monitor')
 DETAILS_JS = Path(__file__).with_name('details.js').read_text(encoding='utf-8')
 TITLEBAR_JS = Path(__file__).with_name('widget.js').read_text(encoding='utf-8')
 
@@ -43,6 +51,8 @@ def is_chinese_locale():
         val = os.environ.get(var, '').strip()
         if val and val.upper() not in ('C', 'POSIX'):
             return val.lower().startswith('zh')
+    if sys.platform == 'win32':
+        return windows_app.is_chinese_locale()
     if sys.platform == 'darwin':
         prefs_path = Path.home() / 'Library' / 'Preferences' / '.GlobalPreferences.plist'
         try:
@@ -109,6 +119,8 @@ def renderer_urls(port):
 
 
 def chatgpt_pids():
+    if sys.platform == 'win32':
+        return windows_app.chatgpt_pids()
     executable = str(APP / 'Contents/MacOS/ChatGPT')
     result = subprocess.run(['/bin/ps', '-axo', 'pid=,comm='], capture_output=True, text=True, check=True)
     pids = set()
@@ -120,6 +132,8 @@ def chatgpt_pids():
 
 
 def owns_debug_listener(port, pids):
+    if sys.platform == 'win32':
+        return windows_app.owns_debug_listener(port, pids)
     command = ['/usr/sbin/lsof', '-nP', f'-iTCP:{port}', '-sTCP:LISTEN', '-Fpfn']
     result = subprocess.run(command, capture_output=True, text=True, timeout=2)
     listeners = {}
@@ -158,9 +172,13 @@ def owns_debug_listener(port, pids):
 
 
 def debug_ports(pids):
-    result = subprocess.run(['/bin/ps', '-ww', '-p', ','.join(sorted(pids)), '-o', 'args='],
-                            capture_output=True, text=True, check=True)
-    port_flags = re.findall(r'(?:^|\s)--remote-debugging-port(?:=|\s)([0-9]+)(?=\s|$)', result.stdout)
+    if sys.platform == 'win32':
+        command_lines = windows_app.command_lines(pids)
+    else:
+        result = subprocess.run(['/bin/ps', '-ww', '-p', ','.join(sorted(pids)), '-o', 'args='],
+                                capture_output=True, text=True, check=True)
+        command_lines = result.stdout
+    port_flags = re.findall(r'(?:^|\s)--remote-debugging-port(?:=|\s)([0-9]+)(?=\s|$)', command_lines)
     return {int(port) for port in port_flags if 1 <= int(port) <= 65535}
 
 
@@ -170,7 +188,9 @@ def running_debug_port(pids):
 
 
 def launch():
-    if not APP.is_dir():
+    if sys.platform == 'win32':
+        windows_app.executable()
+    elif not APP.is_dir():
         raise RuntimeError(tr('找不到 /Applications/ChatGPT.app', '/Applications/ChatGPT.app was not found'))
     pids = chatgpt_pids()
     if pids:
@@ -184,14 +204,28 @@ def launch():
     with socket.socket() as reservation:
         reservation.bind(('127.0.0.1', 0))
         port = reservation.getsockname()[1]
-    subprocess.run(['/usr/bin/open', '-a', str(APP), '--args', '--remote-debugging-address=127.0.0.1',
-                    f'--remote-debugging-port={port}'], check=True)
+    args = ['--remote-debugging-address=127.0.0.1', f'--remote-debugging-port={port}']
+    if sys.platform == 'win32':
+        windows_app.launch(*args)
+    else:
+        subprocess.run(['/usr/bin/open', '-a', str(APP), '--args', *args], check=True)
     return port
 
 
 def activate_running_app():
     if chatgpt_pids():
-        subprocess.run(['/usr/bin/open', '-a', str(APP)], check=True)
+        if sys.platform == 'win32':
+            windows_app.launch()
+        else:
+            subprocess.run(['/usr/bin/open', '-a', str(APP)], check=True)
+
+
+def lock_monitor(lock):
+    if sys.platform == 'win32':
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+    else:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 
 def record_verification(path, records, check):
@@ -219,17 +253,24 @@ def watch(port, metrics, verification_file=None, resume_existing=False):
     last_error = None
     start = time.monotonic()
     deadline = start + 180
-    listener_grace = start + 8
+    listener_grace = start + (30 if sys.platform == 'win32' else 8)
     try:
         while True:
             pids = chatgpt_pids()
             if notified and not attached_pids & pids:
                 break
             owner_ok = bool(pids) and owns_debug_listener(port, pids)
+            if notified and sys.platform == 'win32' and not owner_ok:
+                break
             if not notified and not owner_ok:
                 other_port = running_debug_port(pids) if pids else None
-                if (other_port is not None and other_port != port) or time.monotonic() >= listener_grace:
+                if other_port is not None and other_port != port:
                     break
+                if time.monotonic() >= listener_grace:
+                    raise RuntimeError(tr(
+                        '未能打开 ChatGPT 的本地调试端口。请完全退出 ChatGPT 后重新打开监控启动器。',
+                        'Could not open a local ChatGPT debugging port. Quit ChatGPT completely and reopen the monitor launcher.',
+                    ))
             try:
                 targets = set(renderer_urls(port)) if owner_ok else set()
             except (URLError, OSError, ValueError, subprocess.TimeoutExpired):
@@ -294,8 +335,10 @@ def main():
         STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         with (STATE_DIR / 'monitor.lock').open('a') as lock:
             try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+                lock_monitor(lock)
+            except OSError as error:
+                if error.errno not in (errno.EACCES, errno.EAGAIN):
+                    raise
                 print(tr('标题栏监控已在运行。', 'Titlebar monitor is already running.'))
                 return
             if args.port is not None:

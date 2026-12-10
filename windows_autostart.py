@@ -1,0 +1,158 @@
+"""Load the monitor after a fresh launch from the original Windows app icon."""
+import argparse
+import errno
+from pathlib import Path
+import os
+import subprocess
+import sys
+import time
+from contextlib import redirect_stderr, redirect_stdout
+
+import psutil
+
+from metrics import recent_rollout_activity
+from monitor import STATE_DIR, chatgpt_pids, launch, lock_monitor, running_debug_port, tr
+from windows_app import executable
+from windows_input import foreground_pid, last_input, request_quit
+
+
+STARTUP_WINDOW = 25
+FOREGROUND_SETTLE = 1.5
+QUIT_TIMEOUT = 15
+POLL = 0.6
+
+
+def shortcut_stamp(shortcut):
+    try:
+        return shortcut.stat().st_mtime_ns
+    except FileNotFoundError:
+        return None
+
+
+def try_reopen(process, keep_running):
+    deadline = time.monotonic() + QUIT_TIMEOUT
+    while keep_running() and time.monotonic() < deadline:
+        try:
+            process.wait(timeout=POLL)
+        except psutil.TimeoutExpired:
+            continue
+        if not chatgpt_pids() and keep_running():
+            launch()
+            print(tr('已打开 ChatGPT 并启用用量监控。', 'Reopened ChatGPT with usage monitoring enabled.'))
+        return
+    if keep_running():
+        print(tr('ChatGPT 未在等待时间内退出。', 'ChatGPT remained open after the quit request.'))
+
+
+def new_launch(pids, previous):
+    # A second invocation can focus an already-running app. Only consider a cold start.
+    if len(pids) != 1 or pids & previous:
+        return None
+    process = psutil.Process(int(next(iter(pids))))
+    started = process.create_time()
+    if 0 <= time.time() - started < STARTUP_WINDOW and len(process.cmdline()) == 1:
+        return process, started, last_input()
+    return None
+
+
+def worker_is_running():
+    with (STATE_DIR / 'monitor.lock').open('a') as lock:
+        try:
+            lock_monitor(lock)
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
+            return True
+        return False
+
+
+def request_idle_quit(process, sessions, started, input_tick, keep_running):
+    if recent_rollout_activity(sessions, started):
+        print(tr('检测到 Codex 会话活动，跳过自动重开。',
+                 'Codex session activity was detected; skipping reopen.'))
+        return False
+    return (process.is_running() and keep_running()
+            and request_quit(str(process.pid), input_tick))
+
+
+def supervise(keep_running):
+    sessions = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex').expanduser() / 'sessions'
+    previous = chatgpt_pids()
+    candidate = foreground_since = worker = None
+    next_attach = next_refresh = 0
+    print(tr('自动加载已就绪，等待通过原图标打开 ChatGPT。', 'Automatic loading is ready for the original ChatGPT icon.'))
+    while keep_running():
+        time.sleep(POLL)
+        try:
+            now = time.monotonic()
+            pids = chatgpt_pids()
+            if not pids and now >= next_refresh:
+                executable.cache_clear()
+                next_refresh = now + 30
+            if pids != previous:
+                candidate = new_launch(pids, previous)
+                foreground_since = None
+                previous = pids
+                next_attach = 0
+
+            if candidate:
+                process, started, input_tick = candidate
+                if time.time() - started >= STARTUP_WINDOW or last_input() != input_tick:
+                    candidate = None
+                    print(tr('启动后有输入或已超过启动窗口，跳过自动重开。',
+                             'Input was detected or the launch window elapsed; skipping reopen.'))
+                elif foreground_pid() != str(process.pid):
+                    foreground_since = None
+                elif foreground_since is None:
+                    foreground_since = now
+                elif now - foreground_since >= FOREGROUND_SETTLE:
+                    candidate = None
+                    if request_idle_quit(process, sessions, started, input_tick, keep_running):
+                        try_reopen(process, keep_running)
+                        previous = chatgpt_pids()
+                        continue
+
+            if pids and now >= next_attach and (worker is None or worker.poll() is not None):
+                next_attach = now + 8
+                port = None if worker_is_running() else running_debug_port(pids)
+                if port is not None:
+                    worker = subprocess.Popen([
+                        sys.executable, '-B', str(Path(__file__).with_name('windows_launcher.py')),
+                        '--port', str(port),
+                    ])
+        except (OSError, RuntimeError, subprocess.SubprocessError, psutil.Error) as error:
+            print(tr(f'自动加载检查失败（{type(error).__name__}）。',
+                     f'Automatic loading check failed ({type(error).__name__}).'))
+            time.sleep(2)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--startup-link', type=Path, required=True)
+    shortcut = parser.parse_args().startup_link
+    stamp = shortcut_stamp(shortcut)
+    if stamp is None:
+        return
+
+    def keep_running():
+        return shortcut_stamp(shortcut) == stamp
+
+    with (STATE_DIR / 'autostart.log').open('a', encoding='utf-8', buffering=1) as log:
+        with redirect_stdout(log), redirect_stderr(log), (STATE_DIR / 'autostart.lock').open('a') as lock:
+            deadline = time.monotonic() + 5
+            while keep_running():
+                try:
+                    lock_monitor(lock)
+                except OSError as error:
+                    if error.errno not in (errno.EACCES, errno.EAGAIN):
+                        raise
+                    if time.monotonic() >= deadline:
+                        return
+                    time.sleep(POLL)
+                else:
+                    supervise(keep_running)
+                    return
+
+
+if __name__ == '__main__':
+    main()

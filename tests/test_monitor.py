@@ -12,6 +12,11 @@ CHILD = 'p7161\nf79\nn127.0.0.1:45678\n'
 
 
 class ListenerTest(unittest.TestCase):
+    def setUp(self):
+        platform = patch('monitor.sys.platform', 'darwin')
+        platform.start()
+        self.addCleanup(platform.stop)
+
     def test_accepts_listener_inherited_by_app_child(self):
         with patch('monitor.subprocess.run', side_effect=[
             SimpleNamespace(stdout=APP + CHILD), SimpleNamespace(stdout='6752 1\n7161 6752\n'),

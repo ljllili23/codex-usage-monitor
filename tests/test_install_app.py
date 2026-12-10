@@ -2,6 +2,7 @@
 from pathlib import Path
 import plistlib
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,8 +21,9 @@ class InstallAppTest(unittest.TestCase):
             launcher = contents / 'MacOS' / info['CFBundleExecutable']
             self.assertEqual(info['CFBundleIdentifier'], BUNDLE_ID)
             self.assertTrue(info['LSUIElement'])
-            self.assertTrue(launcher.stat().st_mode & 0o111)
-            subprocess.run(['/bin/bash', '-n', str(launcher)], check=True)
+            if sys.platform != 'win32':
+                self.assertTrue(launcher.stat().st_mode & 0o111)
+                subprocess.run(['/bin/bash', '-n', str(launcher)], check=True)
             self.assertIn(' -B -u ', launcher.read_text())
             for name in FILES:
                 self.assertTrue((contents / 'Resources' / name).is_file())

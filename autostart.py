@@ -8,6 +8,7 @@ import sys
 import time
 
 from monitor import APP, STATE_DIR, chatgpt_pids, debug_ports, launch, running_debug_port, tr
+from metrics import recent_rollout_activity as recent_activity
 
 
 STARTUP_GRACE = 4.0
@@ -48,25 +49,6 @@ REOPEN_STATUS = {
 def status_text(code, fallback_zh, fallback_en):
     zh, en = REOPEN_STATUS.get(code, (fallback_zh, fallback_en))
     return tr(zh, en)
-
-
-def recent_activity(sessions, cutoff):
-    def raise_error(error):
-        raise error
-
-    try:
-        sessions.stat()
-    except FileNotFoundError:
-        return False
-    for directory, _, files in os.walk(sessions, onerror=raise_error):
-        for name in files:
-            if name.startswith('rollout-') and name.endswith('.jsonl'):
-                try:
-                    if (Path(directory) / name).lstat().st_mtime >= cutoff:
-                        return True
-                except FileNotFoundError:
-                    continue  # A chat can be archived while we scan.
-    return False
 
 
 def request_quit(pid, observed_at, sessions, ready_at=0, ready_key_count=0):

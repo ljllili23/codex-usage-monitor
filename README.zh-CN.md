@@ -2,7 +2,7 @@
 
 [English](README.md) · [下载 macOS 版本](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
 
-适用于 macOS ChatGPT 桌面应用的 Codex 标题栏工具。悬停可看单项指标卡片预览，点击任意指标或末端箭头可打开**概览、用量和步骤**。自动适配 macOS **浅色 / 深色主题**，并随系统语言自动在**简体中文**与**英文**之间切换。
+适用于 macOS 和 Windows ChatGPT 桌面应用的 Codex 标题栏工具。悬停可看单项指标卡片预览，点击任意指标或末端箭头可打开**概览、用量和步骤**。自动适配**浅色 / 深色主题**，并随系统语言自动在**简体中文**与**英文**之间切换。
 
 ![Codex Usage Monitor 概览示例](docs/preview-zh.png)
 
@@ -23,7 +23,27 @@
 
 额度是带记录时间和重置时间的账户级快照。估算费用依据 OpenAI 官方公开 API 单价（区分未缓存输入、缓存输入与输出/推理 token）按模型计算，未收录的模型显示 `—`。
 
-## 环境与安装
+## Windows 安装
+
+安装 Microsoft Store 版 ChatGPT 桌面应用和 Python 3.10 或更高版本。在源码目录打开 PowerShell，运行以下命令。
+
+```powershell
+py -3 .\install_windows.py
+```
+
+安装程序会在 `%LOCALAPPDATA%\Codex Usage Monitor` 创建独立的 Python 环境，并在开始菜单添加 **Codex Usage Monitor**。如果 ChatGPT 已打开，请先按 `Ctrl+Q` 完全退出。之后从开始菜单打开 **Codex Usage Monitor**，再选择一个 Codex 聊天。监控仅使用本机回环连接，随 ChatGPT 退出而停止。日志保存在 `%LOCALAPPDATA%\Codex Usage Monitor\monitor.log`。
+
+### 从原来的 Windows 应用图标自动加载
+
+```powershell
+py -3 .\install_windows.py --enable-autostart
+```
+
+继续使用开始菜单或任务栏上原来的 **ChatGPT** 图标。助手随 Windows 登录启动，等待 ChatGPT 新开并进入前台。窗口可能短暂重开一次以启用标题栏。启动后如果检测到输入或 Codex 会话写入，助手会跳过重开。若安装时 ChatGPT 已在普通模式运行，可先用完当前会话，再按 `Ctrl+Q` 退出并使用原图标打开。
+
+运行 `py -3 .\install_windows.py --disable-autostart` 可关闭自动加载。启动日志保存在 `%LOCALAPPDATA%\Codex Usage Monitor\autostart.log`。
+
+## macOS 安装
 
 - macOS，以及支持 Codex 的 ChatGPT 桌面应用。已在 macOS 26.5.1 和 ChatGPT 桌面版 `26.1201.41126` 测试。应用更新可能改变界面定位标记。
 - Python 3.10 或更高版本。
@@ -59,12 +79,15 @@ python3 -m venv .venv
 
 ## 测试
 
-在源码目录安装 Google Chrome 和 Playwright 后运行下列命令。
+在源码目录安装 Google Chrome、Playwright 及其测试浏览器，再运行测试。
 
 ```sh
 .venv/bin/python -m pip install playwright
+.venv/bin/python -m playwright install chromium
 .venv/bin/python -m unittest discover -s tests
 ```
+
+Windows 下用 `py -3 -m venv .venv` 创建测试环境。运行时将 `.venv/bin/python` 换成 `.venv\Scripts\python.exe`，并预先安装 `requirements.txt`。
 
 ## 参考与灵感
 

@@ -559,7 +559,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       pills.push(makeBadge(label, 'accent'));
     }
     if (meta?.cwd) {
-      const parts = String(meta.cwd).split('/').filter(Boolean);
+      const parts = String(meta.cwd).split(/[\\/]+/).filter(Boolean);
       const base = parts.length ? parts[parts.length - 1] : meta.cwd;
       const ws = meta.git_branch ? `${base} · ${meta.git_branch}` : base;
       pills.push(makeBadge(ws, '', meta.cwd));

@@ -84,6 +84,25 @@ def _number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
 
 
+def recent_rollout_activity(sessions, cutoff):
+    def raise_error(error):
+        raise error
+
+    try:
+        sessions.stat()
+    except FileNotFoundError:
+        return False
+    for directory, _, files in os.walk(sessions, onerror=raise_error):
+        for name in files:
+            if name.startswith('rollout-') and name.endswith('.jsonl'):
+                try:
+                    if (Path(directory) / name).lstat().st_mtime >= cutoff:
+                        return True
+                except FileNotFoundError:
+                    continue  # A chat can be archived while we scan.
+    return False
+
+
 class SessionMetrics:
     def __init__(self, home: Path):
         self.home = Path(home)
@@ -169,7 +188,7 @@ class SessionMetrics:
             git_branch = None
             subagents = {"count": 0, "tokens_used": 0, "items": []}
             try:
-                with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=0.3)) as conn:
+                with closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=0.3)) as conn:
                     row = conn.execute("SELECT git_branch, model, reasoning_effort, cwd FROM threads WHERE id = ?",
                                        (thread_id,)).fetchone()
                     if row:
@@ -209,7 +228,7 @@ class SessionMetrics:
         if self._history_cache is None or now - self._history_cache["at"] >= 30.0:
             history = None
             try:
-                with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=0.3)) as conn:
+                with closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=0.3)) as conn:
                     rows = conn.execute(
                         "SELECT id, title, model, cwd, tokens_used, updated_at, rollout_path FROM threads"
                     ).fetchall()
