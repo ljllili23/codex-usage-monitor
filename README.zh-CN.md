@@ -28,6 +28,14 @@ python3 -m venv .venv
 
 完全退出 ChatGPT，再运行 `./launch.command`，也可以在 Finder 中双击它。启动器可以复用已开启的本地调试会话。刷新进程在后台运行，随 ChatGPT 退出而停止。
 
+### 从 Finder、Spotlight 或 Dock 启动
+
+```sh
+.venv/bin/python install_app.py
+```
+
+从 `~/Applications` 或 Spotlight 打开 **Codex Usage Monitor**，即可同时启动 ChatGPT 和监控，也可把这个入口固定到 Dock。请保留安装时使用的 Python 环境。如果 ChatGPT 已在普通模式运行，先退出一次再打开启动入口。日志保存在 `~/Library/Application Support/Codex Usage Monitor`。
+
 启动器仅使用本机回环地址进行调试。同一台 Mac 上的其他软件仍可访问运行中的 localhost CDP 端点，因此请只在可信设备上使用。退出以调试模式启动的应用，再正常启动 ChatGPT，即可停止调试会话和叠加层。
 
 ## 测试

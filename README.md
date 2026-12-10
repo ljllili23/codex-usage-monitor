@@ -28,6 +28,14 @@ python3 -m venv .venv
 
 Fully quit ChatGPT, then run `./launch.command` or double-click `launch.command` in Finder. The launcher can reuse an existing local debugging session. The monitor runs in the background until ChatGPT exits.
 
+### Launch from Finder, Spotlight, or the Dock
+
+```sh
+.venv/bin/python install_app.py
+```
+
+Open **Codex Usage Monitor** from `~/Applications` or Spotlight. It starts ChatGPT with the monitor ready to load and can be pinned to the Dock. Keep the Python environment used to install the launcher available. If ChatGPT is already running without its debugging port, quit it once before opening the launcher. Logs are stored under `~/Library/Application Support/Codex Usage Monitor`.
+
 The launcher uses a loopback-only debugging connection. Other software running on the same Mac can still access a localhost CDP endpoint while it is active; use it only on a trusted machine. Quit the debug-launched app and relaunch ChatGPT normally to stop the debugging session and overlay.
 
 ## Tests

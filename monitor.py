@@ -19,6 +19,7 @@ from metrics import SessionMetrics
 
 
 APP = Path('/Applications/ChatGPT.app')
+STATE_DIR = Path.home() / 'Library' / 'Application Support' / 'Codex Usage Monitor'
 DETAILS_JS = Path(__file__).with_name('details.js').read_text(encoding='utf-8')
 TITLEBAR_JS = Path(__file__).with_name('widget.js').read_text(encoding='utf-8')
 WIDGET = f'(() => {{\n{DETAILS_JS}\nreturn {TITLEBAR_JS}\n}})()'
@@ -151,6 +152,11 @@ def launch():
     return port
 
 
+def activate_running_app():
+    if chatgpt_pids():
+        subprocess.run(['/usr/bin/open', '-a', str(APP)], check=True)
+
+
 def record_verification(path, records, check):
     if not check or (records and records[-1] == check):
         return
@@ -228,9 +234,13 @@ def main():
     parser.add_argument('--port', type=int, help='Attach to an already enabled local ChatGPT debugging port')
     parser.add_argument('--verification-file', type=Path, help='Write a local record of the applied title-bar readings')
     parser.add_argument('--resume-existing', action='store_true', help='Refresh only an already-mounted title bar')
+    parser.add_argument('--activate', action='store_true', help='Bring a running ChatGPT app to the foreground')
     args = parser.parse_args()
     try:
-        with Path(__file__).with_name('.monitor.lock').open('a') as lock:
+        if args.activate:
+            activate_running_app()
+        STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with (STATE_DIR / 'monitor.lock').open('a') as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
