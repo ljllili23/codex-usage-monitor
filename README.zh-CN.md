@@ -1,6 +1,6 @@
 # Codex Usage Monitor
 
-[English](README.md) · [下载 macOS 版本](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
+[English](README.md) · [Windows 安装](#windows-安装) · [下载 macOS 版本](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
 
 适用于 macOS 和 Windows ChatGPT 桌面应用的 Codex 标题栏工具。悬停可看单项指标卡片预览，点击任意指标或末端箭头可打开**概览、用量和步骤**。自动适配**浅色 / 深色主题**，并随系统语言自动在**简体中文**与**英文**之间切换。
 
@@ -25,7 +25,7 @@
 
 ## Windows 安装
 
-安装 Microsoft Store 版 ChatGPT 桌面应用和 Python 3.10 或更高版本。在源码目录打开 PowerShell，运行以下命令。
+安装 Microsoft Store 版 ChatGPT 桌面应用和 Python 3.10 或更高版本。克隆仓库或解压源码包后，在源码目录打开 PowerShell，运行以下命令。[下载源码 ZIP](https://github.com/ljllili23/codex-usage-monitor/archive/refs/heads/main.zip)
 
 ```powershell
 py -3 .\install_windows.py

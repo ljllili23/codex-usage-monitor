@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from monitor import APP as CHATGPT_APP, is_chinese_locale, launch, owns_debug_listener, tr
+from monitor import APP as CHATGPT_APP, is_chinese_locale, launch, owns_debug_listener, tr, watch
 
 
 APP = 'p6752\nf79\nn127.0.0.1:45678\n'
@@ -41,6 +41,13 @@ class ListenerTest(unittest.TestCase):
             self.assertEqual(launch(), 45678)
         run.assert_called_once_with(['/usr/bin/open', '-a', str(CHATGPT_APP), '--args',
                                      '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=45678'], check=True)
+
+    def test_macos_watch_exits_when_no_debug_listener_appears(self):
+        with patch('monitor.chatgpt_pids', return_value=set()), \
+                patch('monitor.time.monotonic', side_effect=[0, 9]), \
+                patch('monitor.renderer_urls') as urls:
+            watch(45678, None)
+            urls.assert_not_called()
 
     def test_system_locale_switches_between_chinese_and_english(self):
         clean_env = {k: v for k, v in os.environ.items() if k not in ('LC_ALL', 'LC_MESSAGES', 'LANG')}

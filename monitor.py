@@ -267,6 +267,8 @@ def watch(port, metrics, verification_file=None, resume_existing=False):
                 if other_port is not None and other_port != port:
                     break
                 if time.monotonic() >= listener_grace:
+                    if sys.platform != 'win32':
+                        break
                     raise RuntimeError(tr(
                         '未能打开 ChatGPT 的本地调试端口。请完全退出 ChatGPT 后重新打开监控启动器。',
                         'Could not open a local ChatGPT debugging port. Quit ChatGPT completely and reopen the monitor launcher.',

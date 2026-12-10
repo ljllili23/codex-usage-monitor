@@ -1,6 +1,6 @@
 # Codex Usage Monitor
 
-[简体中文](README.zh-CN.md) · [Download the macOS package](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
+[简体中文](README.zh-CN.md) · [Windows installation](#windows-installation) · [Download the macOS package](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
 
 A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS and Windows. Hover over a metric for a quick card preview. Click any metric or the chevron to open **Overview**, **Usage**, and **Steps**. Automatically adapts to **Light / Dark mode** and **English / Simplified Chinese** system locale.
 
@@ -25,7 +25,7 @@ Quota figures are account-level snapshots with their recorded time and reset tim
 
 ## Windows installation
 
-Install the ChatGPT desktop app from the Microsoft Store and Python 3.10 or newer. Run the installer from PowerShell in the source folder.
+Install the ChatGPT desktop app from the Microsoft Store and Python 3.10 or newer. Clone this repository or extract the source ZIP, then run the installer from PowerShell in the source folder. [Download the source ZIP](https://github.com/ljllili23/codex-usage-monitor/archive/refs/heads/main.zip)
 
 ```powershell
 py -3 .\install_windows.py
