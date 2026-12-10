@@ -28,11 +28,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         background: light-dark(color-mix(in srgb, #2563eb 12%, #ffffff), color-mix(in srgb, #3b82f6 22%, #1d2638));
         border: 1px solid light-dark(color-mix(in srgb, #2563eb 28%, transparent), color-mix(in srgb, #60a5fa 32%, transparent));
         box-shadow: light-dark(0 1px 4px rgb(37 99 235 / .12), 0 1px 6px rgb(0 0 0 / .28));
-        transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+        transition: transform 360ms cubic-bezier(0.25, 0.85, 0.3, 1); }
       .session-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
         padding: 5px 8px; border-radius: 999px; white-space: nowrap; color: var(--ct-muted); font-size: 12px; font-weight: 520;
-        transition: color 180ms ease-out; }
-      .session-tab svg { flex-shrink: 0; opacity: .82; transition: opacity 180ms ease-out; }
+        transition: color 240ms ease-out; }
+      .session-tab svg { flex-shrink: 0; opacity: .82; transition: opacity 240ms ease-out; }
       .session-tab:hover { color: inherit; }
       .session-tab[aria-selected="true"] { color: light-dark(#1d4ed8, #93c5fd); font-weight: 620; }
       .session-tab[aria-selected="true"] svg { opacity: 1; }
@@ -41,8 +41,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .session-page[hidden] { display: none; }
       @keyframes ct-slide-right { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: translateX(0); } }
       @keyframes ct-slide-left { from { opacity: 0; transform: translateX(-16px); } to { opacity: 1; transform: translateX(0); } }
-      .session-page.slide-right { animation: ct-slide-right 220ms cubic-bezier(0.22, 1, 0.36, 1); }
-      .session-page.slide-left { animation: ct-slide-left 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+      .session-page.slide-right { animation: ct-slide-right 340ms cubic-bezier(0.25, 0.85, 0.3, 1); }
+      .session-page.slide-left { animation: ct-slide-left 340ms cubic-bezier(0.25, 0.85, 0.3, 1); }
       @media (prefers-reduced-motion: reduce) {
         .session-tab-glider { transition: none; }
         .session-page.slide-right, .session-page.slide-left { animation: none; }
@@ -71,7 +71,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .session-section > .session-note { margin-top: 6px; }
       .session-meter { display: flex; width: 100%; height: 6px; margin: 9px 0 8px;
         background: var(--ct-rule); border-radius: 999px; overflow: hidden; }
-      .session-meter i { flex-shrink: 0; width: 0%; transition: width 200ms ease-out; }
+      .session-meter i { flex-shrink: 0; width: 0%; transition: width 360ms cubic-bezier(0.25, 0.85, 0.3, 1); }
       .session-meter .cached { background: var(--ct-ctx-tone); }
       .session-meter .uncached { background: color-mix(in srgb, var(--ct-ctx-tone) 48%, var(--ct-muted)); }
       .session-legend { display: flex; gap: 6px 14px; flex-wrap: wrap; color: var(--ct-muted); font-size: 10.5px; }
@@ -119,13 +119,13 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .pill-glider { position: absolute; top: 2px; bottom: 2px; left: 0; border-radius: 999px; pointer-events: none; z-index: 0;
         background: light-dark(color-mix(in srgb, #2563eb 13%, #ffffff), color-mix(in srgb, #3b82f6 24%, #1d2638));
         box-shadow: inset 0 0 0 1px light-dark(color-mix(in srgb, #2563eb 28%, transparent), color-mix(in srgb, #60a5fa 32%, transparent));
-        transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease-out; }
+        transition: transform 340ms cubic-bezier(0.25, 0.85, 0.3, 1), width 340ms cubic-bezier(0.25, 0.85, 0.3, 1), opacity 200ms ease-out; }
       .pill-switch.subtle .pill-glider {
         background: light-dark(#ffffff, color-mix(in srgb, #ffffff 11%, var(--ct-elevated)));
         box-shadow: light-dark(0 1px 3px rgb(0 0 0 / .14), inset 0 0 0 1px rgb(255 255 255 / .10), 0 1px 2px rgb(0 0 0 / .28)); }
       .pill-switch button { position: relative; z-index: 1; margin: 0; border: 0; padding: 3px 8px; border-radius: 999px; background: transparent;
         color: var(--ct-muted); font: inherit; font-size: 10.5px; font-weight: 540; cursor: pointer;
-        transition: color 180ms ease-out, background-color 180ms ease-out; }
+        transition: color 240ms ease-out, background-color 240ms ease-out; }
       .pill-switch button:hover { color: inherit; }
       .pill-switch button[aria-pressed="true"] {
         background: light-dark(color-mix(in srgb, #2563eb 13%, #ffffff), color-mix(in srgb, #3b82f6 24%, #1d2638));
@@ -136,7 +136,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .pill-switch.has-glider button[aria-pressed="true"] { background: transparent; box-shadow: none; }
       @keyframes ct-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
       @keyframes ct-fade { from { opacity: 0.45; } to { opacity: 1; } }
-      .usage-morph { animation: ct-fade 220ms ease-out; }
+      .usage-morph { animation: ct-fade 340ms ease-out; }
       .session-summary-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
       .session-summary-4 .session-stat { padding: 8px 9px; }
       .session-summary-4 .session-stat strong { margin-top: 3px; font-size: 13px; letter-spacing: -.15px; }
@@ -146,7 +146,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .stat-row strong { margin-top: 0; }
       .ov-spark { width: 54px; height: 20px; flex-shrink: 0; overflow: visible; }
       .date-range-bar { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; flex-wrap: wrap;
-        animation: ct-reveal 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+        animation: ct-reveal 300ms cubic-bezier(0.25, 0.85, 0.3, 1); }
       .date-range-bar[hidden] { display: none; }
       .date-input { padding: 3px 7px; border-radius: 7px; border: 1px solid var(--ct-rule); background: var(--ct-fill);
         color: inherit; font: inherit; font-size: 11px; color-scheme: light dark; }
@@ -203,7 +203,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .hero-split-val { margin-top: 3px; font-size: 13px; font-weight: 640; }
       .hero-split-val span { margin-left: 4px; font-size: 10.5px; font-weight: 500; color: var(--ct-muted); }
       .hero-stack { display: flex; width: 100%; height: 6px; margin-top: 10px; border-radius: 999px; background: var(--ct-rule); overflow: hidden; }
-      .hero-stack i { height: 100%; transition: width 220ms ease-out; }
+      .hero-stack i { height: 100%; transition: width 360ms cubic-bezier(0.25, 0.85, 0.3, 1); }
       .hero-stack .s-in { background: light-dark(#d97706, #fb923c); }
       .hero-stack .s-ca { background: light-dark(#2563eb, #4f8ff7); }
       .hero-stack .s-out { background: light-dark(#0d9488, #2dd4bf); }
@@ -216,7 +216,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         background: color-mix(in srgb, var(--ct-context) 14%, var(--ct-fill)); border: 1px solid color-mix(in srgb, var(--ct-context) 34%, var(--ct-rule)); }
       .trend-svg { display: block; width: 100%; height: 124px; overflow: visible; cursor: crosshair; }
       .trend-x { display: flex; justify-content: space-between; margin-top: 4px; color: var(--ct-muted); font-size: 10px; }
-      .trend-tip { position: absolute; top: 6px; left: 8px; padding: 4px 8px; border-radius: 7px; font-size: 10.5px;
+      .trend-tip { position: absolute; top: 24px; left: 8px; padding: 4px 8px; border-radius: 7px; font-size: 10.5px;
         background: var(--ct-card); border: 1px solid var(--ct-rule); box-shadow: light-dark(0 4px 12px rgb(0 0 0 / .14), 0 6px 18px rgb(0 0 0 / .32)); pointer-events: none; white-space: nowrap; z-index: 2; }
       .seg-pct { color: var(--ct-speed); font-weight: 600; margin-right: 6px; }
       .calls-table { font-size: 10.5px; }
@@ -231,7 +231,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .session-bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 540; }
       .session-bar-val { flex-shrink: 0; color: var(--ct-muted); font-size: 10.5px; }
       .session-bar-track { height: 5px; margin-top: 4px; border-radius: 999px; background: var(--ct-rule); overflow: hidden; }
-      .session-bar-track i { display: block; height: 100%; border-radius: 999px; background: var(--ct-context); transition: width 200ms ease-out; }
+      .session-bar-track i { display: block; height: 100%; border-radius: 999px; background: var(--ct-context); transition: width 360ms cubic-bezier(0.25, 0.85, 0.3, 1); }
       @media (max-width: 420px) {
         .session-history-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       }
@@ -852,11 +852,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     let lo = 0, hi = 1;
     for (let i = 0; i < 14; i += 1) {
       const s = (lo + hi) * 0.5, inv = 1 - s;
-      const bx = 3 * inv * inv * s * 0.22 + 3 * inv * s * s * 0.36 + s * s * s;
+      const bx = 3 * inv * inv * s * 0.25 + 3 * inv * s * s * 0.30 + s * s * s;
       if (bx < t) lo = s; else hi = s;
     }
     const s = (lo + hi) * 0.5, inv = 1 - s;
-    return 3 * inv * inv * s * 1 + 3 * inv * s * s * 1 + s * s * s;
+    return 3 * inv * inv * s * 0.85 + 3 * inv * s * s * 1 + s * s * s;
   }
 
   function splineSegments(coords, baseY, topPad) {
@@ -977,7 +977,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const state = { segs: targetSegs, curSegs: startSegs, sig, raf: 0 };
     svgMorphCache.set(svg, state);
     const step = now => {
-      const raw = Math.min(1, (now - startTs) / 240);
+      const raw = Math.min(1, (now - startTs) / 420);
       if (raw >= 1) {
         state.raf = 0;
         state.curSegs = targetSegs;
@@ -1551,32 +1551,35 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
     // 1. Session Trend card (chronological calls)
     const chrono = [...reqs].reverse();
-    let cumTok = 0, cumCost = 0;
+    let cumCost = 0;
     const linePts = chrono.map((r, i) => {
-      cumTok += (r.input ?? 0) + (r.output ?? 0);
+      const outTok = r.output ?? 0;
+      const newIn = Number.isFinite(r.cached) ? Math.max(0, (r.input ?? 0) - r.cached) : (r.input ?? 0);
       if (Number.isFinite(r.cost)) cumCost += r.cost;
       const hitPct = r.input > 0 && Number.isFinite(r.cached) ? (100 * r.cached) / r.input : null;
       return {
         x: i + 1,
         label: `#${r.seq ?? (i + 1)}`,
         model: r.model || '',
-        total: cumTok,
-        context: r.input ?? 0,
+        net: newIn + outTok,
+        newIn,
+        output: outTok,
+        reasoning: r.reasoning ?? 0,
         tps: Number.isFinite(r.speed) ? r.speed : null,
         span: Number.isFinite(r.duration_ms) ? r.duration_ms : null,
-        cost: Number.isFinite(r.cost) ? +cumCost.toFixed(4) : null,
+        cost: Number.isFinite(r.cost) ? r.cost : null,
         callCost: Number.isFinite(r.cost) ? r.cost : null,
         cache: hitPct,
       };
     });
     const lineMetrics = [
-      ['total', t('总Token', 'Total'), v => compact(v)],
-      ['context', t('上下文', 'Context'), v => compact(v)],
+      ['net', t('净Token', 'New'), v => compact(v)],
+      ['output', t('输出', 'Output'), v => compact(v)],
       ['tps', 'TPS', v => `${v.toFixed(1)} t/s`],
       ['span', t('耗时', 'Span'), v => duration(v)],
       ['cost', t('费用', 'Cost'), v => usd(v)],
     ];
-    if (!lineMetrics.some(([k]) => k === aLineMetric)) aLineMetric = 'total';
+    if (!lineMetrics.some(([k]) => k === aLineMetric)) aLineMetric = 'net';
     renderPillSwitch(query('[data-a-line-metrics]'), lineMetrics.map(([k, lbl]) => [k, lbl]), aLineMetric, next => {
       aLineMetric = next;
       saveUiState({ aLineMetric });
@@ -1587,8 +1590,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const linePeak = lineSeries.reduce((best, p) => (!best || p.val > best.val ? p : best), null);
     const fmtLine = activeLineOpt[2];
     const lineLastVal = lineSeries.length ? lineSeries[lineSeries.length - 1].val : null;
+    const badgeVal = aLineMetric === 'cost' ? (cumCost > 0 || lineSeries.length ? usd(cumCost) : null) : (lineLastVal !== null ? fmtLine(lineLastVal) : null);
     text('[data-a-line-badge]', lineSeries.length
-      ? `${lineSeries.length} ${t('次', 'calls')}${lineLastVal !== null ? ` · ${fmtLine(lineLastVal)}` : ''}`
+      ? `${lineSeries.length} ${t('次', 'calls')}${badgeVal !== null ? ` · ${aLineMetric === 'cost' ? t('共 ', '') : ''}${badgeVal}` : ''}`
       : '—');
     const lineOk = renderAreaChart({
       svg: query('[data-a-line-svg]'),
@@ -1603,7 +1607,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       valKey: 'val',
       peak: linePeak,
       formatPeak: pk => t(`峰值 ${pk.label} · ${fmtLine(pk.val)}`, `Peak ${pk.label} · ${fmtLine(pk.val)}`),
-      formatTip: pt => `${pt.label} · ${fmtLine(pt.val)}${pt.model ? ` (${pt.model})` : ''}`,
+      formatTip: pt => aLineMetric === 'net'
+        ? `${pt.label} · ${fmtLine(pt.val)} (${t('新输入', 'In')} ${compact(pt.newIn)} + ${t('输出', 'Out')} ${compact(pt.output)})`
+        : aLineMetric === 'output' && pt.reasoning > 0
+          ? `${pt.label} · ${fmtLine(pt.val)} (${t('含思考', 'Think')} ${compact(pt.reasoning)})`
+          : `${pt.label} · ${fmtLine(pt.val)}${pt.model ? ` (${pt.model})` : ''}`,
     });
     query('[data-a-line-wrap]').hidden = !lineOk;
     query('[data-a-line-empty]').hidden = lineOk;
