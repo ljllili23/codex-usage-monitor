@@ -10,9 +10,11 @@ from monitor import APP, STATE_DIR, chatgpt_pids, debug_ports, launch, running_d
 
 
 STARTUP_GRACE = 2.0
-STARTUP_WINDOW = 18.0
+STARTUP_WINDOW = 25.0
+QUIT_CHECK_TIMEOUT = 12.0
 QUIT_TIMEOUT = 6.0
 POLL = 1.0
+QUIT_REQUEST_MARKER = 'codex-monitor-requesting-quit'
 REOPEN_STATUS = {
     'session': '检测到近期 Codex 会话活动，跳过重开。',
     'input': '检测到键盘或鼠标操作，跳过重开。',
@@ -20,6 +22,8 @@ REOPEN_STATUS = {
     'declined': 'ChatGPT 未接受正常退出请求。',
     'starting': 'ChatGPT 在启动等待时间内未就绪。',
     'background': 'ChatGPT 在启动等待时间内未进入前台。',
+    'timeout': '启动等待时间内未收到 macOS 的退出检查结果。',
+    'expired': 'ChatGPT 已超过启动等待时间。',
 }
 
 
@@ -45,10 +49,26 @@ def recent_activity(sessions, cutoff):
 def request_quit(pid, observed_at, sessions):
     if recent_activity(sessions, observed_at - 10):
         return 'session'
-    result = subprocess.run([
+    deadline = observed_at + STARTUP_WINDOW
+    timeout = min(QUIT_CHECK_TIMEOUT, deadline - time.time())
+    if timeout <= 0:
+        return 'expired'
+    command = [
         '/usr/bin/osascript', '-l', 'JavaScript', str(Path(__file__).with_name('quit_at_startup.js')),
-        pid, str(APP), str(int(observed_at * 1000)),
-    ], check=True, capture_output=True, text=True, timeout=3)
+        pid, str(APP), str(int(observed_at * 1000)), str(int(deadline * 1000)),
+    ]
+    try:
+        result = subprocess.run(command, check=True, capture_output=True, text=True, timeout=timeout)
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
+        stderr = error.stderr or ''
+        if isinstance(stderr, bytes):
+            stderr = stderr.decode(errors='replace')
+        if QUIT_REQUEST_MARKER in stderr:
+            # The request may already be in flight. Observe the process rather than send it again.
+            return 'quit-pending'
+        if isinstance(error, subprocess.TimeoutExpired):
+            return 'timeout'
+        raise
     return result.stdout.strip()
 
 
@@ -123,10 +143,14 @@ def supervise():
                 # A debug launch might not be listening yet. Leave it to initialize.
                 if not debug_ports(pids):
                     decision = request_quit(next(iter(pids)), started, sessions)
-                    if decision in ('starting', 'background'):
+                    if decision in ('starting', 'background', 'timeout'):
+                        if decision == 'timeout' and pending != 'timeout':
+                            print('macOS 退出检查超时，将在本次启动内重试。', flush=True)
                         observed_at = started
                         pending = decision
-                    elif decision == 'sent':
+                    elif decision in ('sent', 'quit-pending'):
+                        if decision == 'quit-pending':
+                            print('正在确认 ChatGPT 是否已退出。', flush=True)
                         suppress_reopen_until = now + QUIT_TIMEOUT + STARTUP_WINDOW
                         if reopen_after_quit(pids):
                             continue

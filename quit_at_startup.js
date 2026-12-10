@@ -1,7 +1,7 @@
 ObjC.import('AppKit');
 ObjC.import('CoreGraphics');
 
-function run([pid, path, observedAt]) {
+function run([pid, path, observedAt, deadline]) {
     const app = $.NSRunningApplication.runningApplicationWithProcessIdentifier(Number(pid));
     if (app.isNil() || ObjC.unwrap(app.bundleURL?.path) !== path) {
         return 'gone';
@@ -16,5 +16,7 @@ function run([pid, path, observedAt]) {
     }
     if (!app.finishedLaunching) return 'starting';
     if (!app.active) return 'background';
+    if (Date.now() >= Number(deadline)) return 'expired';
+    console.log('codex-monitor-requesting-quit');
     return app.terminate ? 'sent' : 'declined';
 }
