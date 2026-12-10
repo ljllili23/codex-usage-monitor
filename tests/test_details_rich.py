@@ -293,3 +293,30 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('gpt-5.3-codex', all_text)
             self.assertIn('all-proj', all_text)
             browser.close()
+
+    def test_detects_new_chat_with_empty_hidden_composer_banner(self):
+        active_id = '01a25f24-cf28-79f1-ba79-ab1f397cb5e3'
+        inactive_id = '01a25a2b-30dc-7f10-bbf4-064470d1c96e'
+        html = f"""<!doctype html><meta charset="utf-8">
+        <style>
+          [data-app-shell-main-titlebar] {{ display:flex; align-items:center; height:42px }}
+          .ms-auto {{ margin-inline-start:auto; display:flex; gap:8px }}
+          .hidden {{ display:none }}
+          [data-above-composer-conversation-id]:empty {{ display:none }}
+        </style>
+        <body>
+        <header data-app-shell-main-titlebar><span>jeep</span><div class="ms-auto"><button type="button">Review</button></div></header>
+        <nav>
+          <div data-app-action-sidebar-thread-id="local:client-new-thread:f91a000f-0bfe-4139-9534-a63661358181" data-app-action-sidebar-thread-active="true">New</div>
+          <div data-app-action-sidebar-thread-id="local:{inactive_id}" data-app-action-sidebar-thread-active="false">Old</div>
+        </nav>
+        <div class="hidden"><div data-above-composer-conversation-id="{inactive_id}"></div></div>
+        <div style="width:736px;height:98px"><div data-above-composer-conversation-id="{active_id}"></div></div>
+        </body></html>"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={'width': 960, 'height': 720})
+            page.set_content(html)
+            state = page.evaluate(monitor.build_widget('en-US'))
+            self.assertEqual(state['thread'], active_id)
+            browser.close()

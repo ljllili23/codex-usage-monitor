@@ -2,7 +2,7 @@
   'use strict';
 
   const key = Symbol.for('local.codex.titlebar.metrics.v1');
-  const version = 8;
+  const version = 9;
   const previous = window[key];
   if (previous?.version === version) return previous.status();
 
@@ -143,17 +143,27 @@
     return value && uuid.test(value) ? value.toLowerCase() : null;
   }
 
+  function composerVisible(element) {
+    return visible(element) || Boolean(element && !element.closest('[inert], [hidden], [aria-hidden="true"]') &&
+      element.matches(':empty') && visible(element.parentElement));
+  }
+
   function selectedThread() {
     const rows = Array.from(document.querySelectorAll(sidebarSelection)).filter(visible);
     const sidebarIds = new Set(rows.map(row => localId(row.getAttribute(threadAttribute) ??
       row.querySelector(`[${threadAttribute}]`)?.getAttribute(threadAttribute))).filter(Boolean));
-    const composers = Array.from(document.querySelectorAll(`[${composerAttribute}]`)).filter(visible);
+    const composers = Array.from(document.querySelectorAll(`[${composerAttribute}]`)).filter(composerVisible);
     const composerIds = new Set(composers.map(element => localId(element.getAttribute(composerAttribute))).filter(Boolean));
-    if (sidebarIds.size > 1 || composerIds.size > 1) return null;
+    const responses = Array.from(document.querySelectorAll('[data-response-update-thread], [data-response-annotation-conversation]')).filter(visible);
+    const responseIds = new Set(responses.map(element => localId(
+      element.getAttribute('data-response-update-thread') ?? element.getAttribute('data-response-annotation-conversation'),
+    )).filter(Boolean));
+    const bodyIds = composerIds.size ? composerIds : responseIds;
+    if (sidebarIds.size > 1 || bodyIds.size > 1) return null;
     const sidebarId = sidebarIds.values().next().value;
-    const composerId = composerIds.values().next().value;
-    if (sidebarId && composerId && sidebarId !== composerId) return null;
-    return composerId ?? sidebarId ?? null;
+    const bodyId = bodyIds.values().next().value;
+    if (sidebarId && bodyId && sidebarId !== bodyId) return null;
+    return bodyId ?? sidebarId ?? null;
   }
 
   function render(metrics) {
