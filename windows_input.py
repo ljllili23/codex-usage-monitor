@@ -1,4 +1,4 @@
-"""Check input and request the desktop app's normal Ctrl+Q action."""
+"""Observe window state and distinguish interaction from pointer movement."""
 import ctypes
 from ctypes import wintypes
 
@@ -6,8 +6,13 @@ from ctypes import wintypes
 WINDOWS = ctypes.WinDLL('user32', use_last_error=True)
 WINDOWS.GetForegroundWindow.restype = wintypes.HWND
 WINDOWS.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
-WINDOWS.GetAsyncKeyState.argtypes = (ctypes.c_int,)
-WINDOWS.GetAsyncKeyState.restype = ctypes.c_short
+WINDOWS.GetWindow.argtypes = (wintypes.HWND, wintypes.UINT)
+WINDOWS.GetWindow.restype = wintypes.HWND
+WINDOWS.IsWindowVisible.argtypes = (wintypes.HWND,)
+WINDOW_VISITOR = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+WINDOWS.EnumWindows.argtypes = (WINDOW_VISITOR, wintypes.LPARAM)
+DWM = ctypes.WinDLL('dwmapi')
+DWM.DwmGetWindowAttribute.argtypes = (wintypes.HWND, wintypes.DWORD, wintypes.LPVOID, wintypes.DWORD)
 WINDOWS.CreateWindowExW.argtypes = (
     wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
     ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
@@ -31,6 +36,16 @@ RIDEV_REMOVE = 0x0001
 RIDEV_INPUTSINK = 0x0100
 RI_KEY_BREAK = 0x0001
 MOUSE_BUTTON_DOWN_OR_WHEEL = 0x0d55
+
+
+class WindowPlacement(ctypes.Structure):
+    _fields_ = [
+        ('size', wintypes.UINT), ('flags', wintypes.UINT), ('show', wintypes.UINT),
+        ('minimum', wintypes.POINT), ('maximum', wintypes.POINT), ('normal', wintypes.RECT),
+    ]
+
+
+WINDOWS.GetWindowPlacement.argtypes = (wintypes.HWND, ctypes.POINTER(WindowPlacement))
 
 
 class RawDevice(ctypes.Structure):
@@ -124,62 +139,33 @@ class StartupInput:
         return activity
 
 
-class LastInput(ctypes.Structure):
-    _fields_ = [('size', wintypes.UINT), ('tick', wintypes.DWORD)]
-
-
-class KeyInput(ctypes.Structure):
-    _fields_ = [
-        ('key', wintypes.WORD), ('scan', wintypes.WORD), ('flags', wintypes.DWORD),
-        ('time', wintypes.DWORD), ('extra', wintypes.WPARAM),
-    ]
-
-
-class MouseInput(ctypes.Structure):
-    _fields_ = [
-        ('x', wintypes.LONG), ('y', wintypes.LONG), ('data', wintypes.DWORD),
-        ('flags', wintypes.DWORD), ('time', wintypes.DWORD), ('extra', wintypes.WPARAM),
-    ]
-
-
-class InputData(ctypes.Union):
-    _fields_ = [('key', KeyInput), ('mouse', MouseInput)]
-
-
-class Input(ctypes.Structure):
-    _fields_ = [('type', wintypes.DWORD), ('data', InputData)]
-
-
-WINDOWS.SendInput.argtypes = (wintypes.UINT, ctypes.POINTER(Input), ctypes.c_int)
-WINDOWS.SendInput.restype = wintypes.UINT
-
-
-def last_input():
-    info = LastInput(ctypes.sizeof(LastInput))
-    if not WINDOWS.GetLastInputInfo(ctypes.byref(info)):
-        raise ctypes.WinError(ctypes.get_last_error())
-    return info.tick
-
-
 def foreground_pid():
     pid = wintypes.DWORD()
     WINDOWS.GetWindowThreadProcessId(WINDOWS.GetForegroundWindow(), ctypes.byref(pid))
     return str(pid.value)
 
 
-def request_quit(pid, input_tick):
-    def event(key, release=False):
-        return Input(1, InputData(key=KeyInput(key, 0, 2 if release else 0)))
+def visible_window(pid):
+    window = None
 
-    ctrl, q = 0x11, 0x51
-    keys = (Input * 4)(event(ctrl), event(q), event(q, True), event(ctrl, True))
-    held_keys = (0x01, 0x02, 0x04, 0x10, ctrl, 0x12, 0x5b, 0x5c)
-    if any(WINDOWS.GetAsyncKeyState(key) < 0 for key in held_keys):
+    @WINDOW_VISITOR
+    def visit(hwnd, _):
+        nonlocal window
+        owner = wintypes.DWORD()
+        WINDOWS.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if (owner.value != pid or not WINDOWS.IsWindowVisible(hwnd)
+                or WINDOWS.GetWindow(hwnd, 4)):  # GW_OWNER
+            return True
+        placement = WindowPlacement(ctypes.sizeof(WindowPlacement))
+        cloaked = wintypes.DWORD()
+        if (not WINDOWS.GetWindowPlacement(hwnd, ctypes.byref(placement))
+                or placement.normal.right - placement.normal.left < 200
+                or placement.normal.bottom - placement.normal.top < 100
+                or DWM.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
+                or cloaked.value):
+            return True
+        window = (hwnd, placement.show == 2)  # SW_SHOWMINIMIZED
         return False
-    if last_input() != input_tick or foreground_pid() != pid:
-        return False
-    sent = WINDOWS.SendInput(len(keys), keys, ctypes.sizeof(Input))
-    if 0 < sent < len(keys):
-        release = (Input * 2)(event(q, True), event(ctrl, True))
-        WINDOWS.SendInput(len(release), release, ctypes.sizeof(Input))
-    return sent == len(keys)
+
+    WINDOWS.EnumWindows(visit, 0)
+    return window

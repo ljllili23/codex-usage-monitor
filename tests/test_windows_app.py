@@ -15,6 +15,7 @@ import psutil
 import windows_app
 import windows_autostart
 import windows_input
+import windows_restart
 
 
 def listener(address, pid):
@@ -32,50 +33,78 @@ class WindowsAppTest(unittest.TestCase):
             process.cmdline = lambda: ['ChatGPT.exe', '--remote-debugging-port=45678']
             self.assertIsNone(windows_autostart.new_launch({'100'}, set()))
 
-    def test_quit_only_sends_input_to_the_unchanged_foreground_app(self):
-        with patch.object(windows_input.WINDOWS, 'GetAsyncKeyState', return_value=0), \
-                patch.object(windows_input.WINDOWS, 'SendInput', return_value=4) as send, \
-                patch('windows_input.last_input', return_value=246) as input_tick, \
-                patch('windows_input.foreground_pid', return_value='200') as foreground:
-            self.assertFalse(windows_input.request_quit('100', 245))
-            input_tick.return_value = 245
-            self.assertFalse(windows_input.request_quit('100', 245))
-            send.assert_not_called()
-            foreground.return_value = '100'
-            self.assertTrue(windows_input.request_quit('100', 245))
-            send.assert_called_once()
-
     def test_skips_restart_when_codex_has_written_to_a_session(self):
         process = SimpleNamespace(pid=100, is_running=lambda: True)
         with patch('windows_autostart.StartupInput') as inputs, \
                 patch('windows_autostart.foreground_pid', return_value='100'), \
-                patch('windows_autostart.last_input', return_value=245), \
-                patch('windows_autostart.FOREGROUND_SETTLE', 0), \
+                patch('windows_autostart.visible_window', return_value=(1234, False)), \
+                patch('windows_autostart.WINDOW_SETTLE', 0), \
                 patch('windows_autostart.recent_rollout_activity', return_value=True), \
-                patch('windows_autostart.request_quit') as quit_app:
+                patch('windows_autostart.request_shutdown') as shutdown:
             inputs.return_value.__enter__.return_value.poll.return_value = None
             self.assertFalse(windows_autostart.quit_when_idle(process, Path('sessions'), time.time() - 5, lambda: True))
-            quit_app.assert_not_called()
+            shutdown.assert_not_called()
 
     def test_only_actual_foreground_input_changes_the_startup_decision(self):
         process = SimpleNamespace(pid=100, is_running=lambda: True)
         with patch('windows_autostart.StartupInput') as inputs, \
-                patch('windows_autostart.foreground_pid', side_effect=['200', '100', '100', '100']), \
-                patch('windows_autostart.last_input', side_effect=[245, 246, 247, 248]), \
-                patch('windows_autostart.FOREGROUND_SETTLE', 0), \
+                patch('windows_autostart.foreground_pid', side_effect=['200', '100', '100', '100', '100']), \
+                patch('windows_autostart.visible_window', return_value=(1234, False)), \
+                patch('windows_autostart.WINDOW_SETTLE', 0), \
                 patch('windows_autostart.recent_rollout_activity', return_value=False), \
-                patch('windows_autostart.request_quit', return_value=True) as quit_app:
-            inputs.return_value.__enter__.return_value.poll.side_effect = ['keyboard', None, 'pointer', None]
-            self.assertTrue(windows_autostart.quit_when_idle(process, Path('sessions'), time.time() - 5, lambda: True))
-            quit_app.assert_called_once_with('100', 248)
+                patch('windows_autostart.request_shutdown', side_effect=lambda pid, guard: guard()) as shutdown:
+            inputs.return_value.__enter__.return_value.poll.side_effect = ['keyboard', None, 'pointer', None, None]
+            self.assertEqual(windows_autostart.quit_when_idle(process, Path('sessions'), time.time() - 5, lambda: True),
+                             'foreground')
+            self.assertEqual(shutdown.call_args.args[0], process.pid)
 
         with patch('windows_autostart.StartupInput') as inputs, \
                 patch('windows_autostart.foreground_pid', return_value='100'), \
-                patch('windows_autostart.last_input', return_value=245), \
-                patch('windows_autostart.request_quit') as quit_app:
+                patch('windows_autostart.request_shutdown') as shutdown:
             inputs.return_value.__enter__.return_value.poll.return_value = 'keyboard'
             self.assertFalse(windows_autostart.quit_when_idle(process, Path('sessions'), time.time() - 5, lambda: True))
-            quit_app.assert_not_called()
+            shutdown.assert_not_called()
+
+    def test_a_minimized_window_can_reopen_while_another_app_receives_input(self):
+        process = SimpleNamespace(pid=100, is_running=lambda: True)
+        with patch('windows_autostart.StartupInput') as inputs, \
+                patch('windows_autostart.foreground_pid', return_value='200'), \
+                patch('windows_autostart.visible_window', return_value=(1234, True)), \
+                patch('windows_autostart.WINDOW_SETTLE', 0), \
+                patch('windows_autostart.recent_rollout_activity', return_value=False), \
+                patch('windows_autostart.request_shutdown', side_effect=lambda pid, guard: guard()) as shutdown:
+            inputs.return_value.__enter__.return_value.poll.return_value = 'keyboard'
+            self.assertEqual(
+                windows_autostart.quit_when_idle(process, Path('sessions'), time.time() - 5, lambda: True),
+                'minimized',
+            )
+            self.assertEqual(shutdown.call_args.args[0], process.pid)
+
+    def test_restart_manager_requires_the_exact_process_and_never_forces_shutdown(self):
+        def read_times(_handle, created, *_):
+            created._obj.dwLowDateTime = 1234
+            return 1
+
+        def list_target(_session, _needed, _count, application, _reboot):
+            application._obj.process.pid = target_pid
+            application._obj.process.creation.dwLowDateTime = 1234
+            return 0
+
+        with patch.object(windows_restart.KERNEL, 'OpenProcess', return_value=123), \
+                patch.object(windows_restart.KERNEL, 'GetProcessTimes', side_effect=read_times), \
+                patch.object(windows_restart.KERNEL, 'CloseHandle'), \
+                patch.object(windows_restart.MANAGER, 'RmStartSession', return_value=0), \
+                patch.object(windows_restart.MANAGER, 'RmRegisterResources', return_value=0), \
+                patch.object(windows_restart.MANAGER, 'RmGetList', side_effect=list_target), \
+                patch.object(windows_restart.MANAGER, 'RmEndSession'), \
+                patch.object(windows_restart.MANAGER, 'RmShutdown', return_value=0) as shutdown:
+            target_pid = 200
+            self.assertFalse(windows_restart.request_shutdown(100, lambda: True))
+            target_pid = 100
+            self.assertIsNone(windows_restart.request_shutdown(100, lambda: False))
+            shutdown.assert_not_called()
+            self.assertTrue(windows_restart.request_shutdown(100, lambda: True))
+            self.assertEqual(shutdown.call_args.args[1], 0)
 
     def test_raw_input_ignores_mouse_motion_and_key_releases(self):
         event = windows_input.RawInput()
@@ -135,7 +164,7 @@ class WindowsAppTest(unittest.TestCase):
                 patch('windows_autostart.launch') as debug_launch, \
                 patch('windows_autostart.launch_desktop') as normal_launch:
             windows_autostart.try_reopen(Mock(), lambda: False)
-            normal_launch.assert_called_once_with()
+            normal_launch.assert_called_once_with(show=None)
             debug_launch.assert_not_called()
 
     def test_ignores_renderer_processes_and_other_installations(self):

@@ -85,5 +85,10 @@ def owns_debug_listener(port, pids):
     )
 
 
-def launch(*args):
-    subprocess.Popen([str(executable()), *args])
+def launch(*args, show=None):
+    startup = None
+    if show:
+        startup = subprocess.STARTUPINFO()
+        startup.dwFlags = subprocess.STARTF_USESHOWWINDOW
+        startup.wShowWindow = {'background': 4, 'minimized': 7}[show]
+    subprocess.Popen([str(executable()), *args], startupinfo=startup)

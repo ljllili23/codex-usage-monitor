@@ -12,11 +12,12 @@ import psutil
 from metrics import recent_rollout_activity
 from monitor import STATE_DIR, chatgpt_pids, launch, lock_monitor, running_debug_port, tr
 from windows_app import executable, launch as launch_desktop
-from windows_input import StartupInput, foreground_pid, last_input, request_quit
+from windows_input import StartupInput, foreground_pid, visible_window
+from windows_restart import request_shutdown
 
 
-STARTUP_WINDOW = 25
-FOREGROUND_SETTLE = 1.5
+STARTUP_WINDOW = 45
+WINDOW_SETTLE = 1.5
 MIN_LAUNCH_AGE = 4
 QUIT_TIMEOUT = 15
 POLL = 0.6
@@ -29,7 +30,7 @@ def enabled_generation(marker):
         return None
 
 
-def try_reopen(process, keep_running):
+def try_reopen(process, keep_running, show=None):
     deadline = time.monotonic() + QUIT_TIMEOUT
     while time.monotonic() < deadline:
         try:
@@ -38,11 +39,11 @@ def try_reopen(process, keep_running):
             continue
         if not chatgpt_pids():
             if keep_running():
-                launch()
+                launch(show=show)
                 print(tr('已打开 ChatGPT 并启用用量监控。', 'Reopened ChatGPT with usage monitoring enabled.'))
             else:
-                # Complete the reopen if the helper was disabled after sending Ctrl+Q.
-                launch_desktop()
+                # Complete the reopen if the helper was disabled after requesting shutdown.
+                launch_desktop(show=show)
         return
     if keep_running():
         print(tr('ChatGPT 未在等待时间内退出。', 'ChatGPT remained open after the quit request.'))
@@ -73,32 +74,64 @@ def worker_is_running():
 def quit_when_idle(process, sessions, started, keep_running):
     pid = str(process.pid)
     deadline = time.monotonic() + max(0, STARTUP_WINDOW - (time.time() - started))
-    foreground_since = None
+    previous_window_mode = None
+    settled_since = None
     with StartupInput() as inputs:
         while keep_running() and process.is_running() and time.monotonic() < deadline:
             now = time.monotonic()
-            input_tick = last_input()
             action = inputs.poll()
-            if foreground_pid() != pid:
-                foreground_since = None
-            elif action == 'keyboard':
-                print(tr('ChatGPT 前台有键盘操作，跳过自动重开。',
-                         'Keyboard input in the foreground ChatGPT app; skipping reopen.'))
+            focused = foreground_pid() == pid
+            if focused and action == 'keyboard':
+                report_keyboard_activity()
                 return False
-            elif foreground_since is None or action == 'pointer':
-                foreground_since = now
-            elif now - foreground_since >= FOREGROUND_SETTLE and time.time() - started >= MIN_LAUNCH_AGE:
+            window = visible_window(process.pid)
+            window_mode = (window, focused)
+            if (settled_since is None or window_mode != previous_window_mode
+                    or (focused and action == 'pointer')):
+                settled_since = now
+            elif window and now - settled_since >= WINDOW_SETTLE and time.time() - started >= MIN_LAUNCH_AGE:
                 if recent_rollout_activity(sessions, started):
-                    print(tr('检测到 Codex 会话活动，跳过自动重开。',
-                             'Codex session activity was detected; skipping reopen.'))
+                    report_session_activity()
                     return False
-                if keep_running() and request_quit(pid, input_tick):
-                    return True
+
+                pending_action = None
+
+                def still_idle():
+                    nonlocal pending_action
+                    still_focused = foreground_pid() == pid
+                    pending_action = inputs.poll() if still_focused else None
+                    return (keep_running() and still_focused == focused and not pending_action
+                            and visible_window(process.pid) == window)
+
+                outcome = request_shutdown(process.pid, still_idle)
+                if outcome:
+                    if window[1]:
+                        return 'minimized'
+                    return 'foreground' if focused else 'background'
+                if outcome is False:
+                    print(tr('Windows 未能正常关闭 ChatGPT，跳过自动重开。',
+                             'Windows could not close ChatGPT normally; skipping reopen.'))
+                    return False
+                if pending_action == 'keyboard':
+                    report_keyboard_activity()
+                    return False
+                settled_since = now
+            previous_window_mode = window_mode
             time.sleep(0.1)
     if keep_running() and process.is_running():
-        print(tr('启动阶段未等到空闲的 ChatGPT 前台窗口。',
-                 'No idle foreground ChatGPT window within the startup period.'))
+        print(tr('启动阶段未能正常重开空闲的 ChatGPT 窗口。',
+                 'Could not reopen an idle ChatGPT window within the startup period.'))
     return False
+
+
+def report_session_activity():
+    print(tr('检测到 Codex 会话活动，跳过自动重开。',
+             'Codex session activity was detected; skipping reopen.'))
+
+
+def report_keyboard_activity():
+    print(tr('ChatGPT 前台有键盘操作，跳过自动重开。',
+             'Keyboard input in the foreground ChatGPT app; skipping reopen.'))
 
 
 def supervise(keep_running):
@@ -121,8 +154,9 @@ def supervise(keep_running):
                 next_attach = 0
                 if candidate:
                     process, started = candidate
-                    if quit_when_idle(process, sessions, started, keep_running):
-                        try_reopen(process, keep_running)
+                    mode = quit_when_idle(process, sessions, started, keep_running)
+                    if mode:
+                        try_reopen(process, keep_running, show=None if mode == 'foreground' else mode)
                         previous = chatgpt_pids()
                         continue
 

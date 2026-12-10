@@ -187,7 +187,7 @@ def running_debug_port(pids):
     return active_ports[0] if len(active_ports) == 1 else None
 
 
-def launch():
+def launch(*, show=None):
     if sys.platform == 'win32':
         windows_app.executable()
     elif not APP.is_dir():
@@ -206,7 +206,7 @@ def launch():
         port = reservation.getsockname()[1]
     args = ['--remote-debugging-address=127.0.0.1', f'--remote-debugging-port={port}']
     if sys.platform == 'win32':
-        windows_app.launch(*args)
+        windows_app.launch(*args, show=show)
     else:
         subprocess.run(['/usr/bin/open', '-a', str(APP), '--args', *args], check=True)
     return port

@@ -9,7 +9,7 @@ import tempfile
 
 
 FILES = ('monitor.py', 'metrics.py', 'widget.js', 'details.js', 'windows_app.py', 'windows_launcher.py',
-         'windows_autostart.py', 'windows_input.py')
+         'windows_autostart.py', 'windows_input.py', 'windows_restart.py')
 SOURCE = Path(__file__).resolve().parent
 SHORTCUT_SCRIPT = """
 $link = $env:CODEX_MONITOR_LINK
