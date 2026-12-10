@@ -4,7 +4,7 @@
 
 A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick card preview. Click any metric or the chevron to open **Overview**, **Usage**, **Steps**, and **History**. The interface switches automatically between **English** and **Simplified Chinese** based on the macOS system language.
 
-![Preview of Codex Usage Monitor Overview](docs/preview.png)
+![Preview of Codex Usage Monitor Overview](docs/preview-overview.png)
 
 ![Preview of Usage, Steps, and History tabs](docs/preview-tabs.png)
 
