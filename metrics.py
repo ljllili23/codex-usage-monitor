@@ -103,7 +103,7 @@ class SessionMetrics:
                            "cost": None, "request_count": 0, "requests": [], "models": {}, "tools": {}, "step_kinds": {},
                            "subagents": {"count": 0, "tokens_used": 0, "items": []},
                            "history": None,
-                           "steps": [], "step_count": 0, "turn_count": 0, "turns": []}}
+                           "steps": [], "step_count": 0, "turn_count": 0, "turns": [], "ttft_history": []}}
 
     def _candidates(self, thread_id):
         suffix = "-" + thread_id + ".jsonl"
@@ -587,7 +587,7 @@ class SessionMetrics:
                     "output": usage.get("output"),
                     "reasoning": usage.get("reasoning"),
                 })
-                del detail["requests"][50:]
+                del detail["requests"][500:]
                 bucket = detail["models"].setdefault(model_name, {"requests": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0, "cost": None})
                 bucket["requests"] += 1
                 for k in ("input", "cached", "output", "reasoning"):
@@ -655,6 +655,9 @@ class SessionMetrics:
             detail["turns"].insert(0, {"duration_ms": duration, "ttft_ms": ttft,
                                        "status": "completed" if event == "task_complete" else "aborted"})
             del detail["turns"][6:]
+            if ttft is not None:
+                detail["ttft_history"].append({"seq": detail["turn_count"], "ttft_ms": ttft, "duration_ms": duration})
+                del detail["ttft_history"][:-60]
             state["turn_start"] = None
             if event != "task_complete":
                 return

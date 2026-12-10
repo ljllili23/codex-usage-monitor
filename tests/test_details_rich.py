@@ -291,7 +291,8 @@ class RichDetailsUiTest(unittest.TestCase):
                 },
                 'step_kinds': {'CommandExecution': 4, 'FileChange': 2},
                 'turns': [{'status': 'completed', 'duration_ms': 3200, 'ttft_ms': 1200}],
-                'turn_count': 1,
+                'ttft_history': [{'seq': 1, 'ttft_ms': 900}, {'seq': 2, 'ttft_ms': 1500}],
+                'turn_count': 2,
                 'steps': [
                     {'kind': 'CommandExecution', 'duration_ms': 420, 'tokens': None, 'label': 'pytest -q', 'failed': True},
                 ],
@@ -371,7 +372,7 @@ class RichDetailsUiTest(unittest.TestCase):
             steps_text = panel.inner_text()
             self.assertIn('pytest -q', steps_text)
             self.assertIn('Failed', steps_text)
-            panel.get_by_role('button', name='Turns (1)').click()
+            panel.get_by_role('button', name='Turns (2)').click()
             self.assertIn('3.2 s', panel.inner_text())
             panel.get_by_role('button', name='Analytics').click()
             analytics_text = panel.inner_text()
@@ -395,6 +396,8 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('Peak #1 · $0.041', panel.inner_text())
             panel.locator('[data-a-fit-metrics]').get_by_role('button', name='Cache').click()
             self.assertIn('avg 80.0%', panel.inner_text())
+            panel.locator('[data-a-fit-metrics]').get_by_role('button', name='TTFT').click()
+            self.assertIn('2 turns · avg 1.2 s', panel.inner_text())
             panel.locator('.session-close').click()
             page.locator('button[data-metric="speed"]').click()
             self.assertEqual(panel.locator('.session-tab[aria-selected="true"]').get_attribute('id'), 'ct-tab-steps')

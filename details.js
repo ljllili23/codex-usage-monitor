@@ -356,7 +356,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
             </div>
           </div>
           <div class="session-step-scroll tall" data-s-pane-calls hidden>
-            <table class="session-table calls-table"><thead><tr><th scope="col">#</th><th scope="col">${t('模型', 'Model')}</th><th scope="col">${t('速度', 'Speed')}</th><th scope="col">${t('上下文 / 思考 / 回复', 'Ctx / Think / Reply')}</th><th scope="col">${t('缓存', 'Cache')}</th><th scope="col">${t('费用', 'Cost')}</th></tr></thead><tbody data-request-rows></tbody></table>
+            <table class="session-table calls-table"><thead><tr><th scope="col">#</th><th scope="col">${t('模型', 'Model')}</th><th scope="col">${t('速度', 'Speed')}</th><th scope="col">${t('耗时', 'Span')}</th><th scope="col">${t('上下文 / 思考 / 回复', 'Ctx / Think / Reply')}</th><th scope="col">${t('缓存', 'Cache')}</th><th scope="col">${t('费用', 'Cost')}</th></tr></thead><tbody data-request-rows></tbody></table>
           </div>
           <div class="session-step-scroll tall" data-s-pane-steps hidden>
             <table class="session-table"><thead><tr><th scope="col">${t('类型', 'Type')}</th><th scope="col">${t('耗时', 'Duration')}</th><th scope="col">${t('记录 token', 'Tokens')}</th></tr></thead><tbody data-step-rows></tbody></table>
@@ -1650,6 +1650,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     // 2. Trend Fit card (LOESS + 95% CI + OLS)
     const fitMetrics = [
       ['tps', 'TPS', v => `${v.toFixed(0)}`, v => `${v.toFixed(1)} tok/s`],
+      ['ttft', 'TTFT', v => duration(v), v => duration(v)],
       ['cache', t('缓存', 'Cache'), v => `${v.toFixed(0)}%`, v => `${v.toFixed(1)}%`],
       ['span', t('耗时', 'Span'), v => duration(v), v => duration(v)],
       ['cost', t('费用', 'Cost'), v => usd(v), v => usd(v)],
@@ -1661,13 +1662,32 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       render();
     });
     const activeFitOpt = fitMetrics.find(([k]) => k === aFitMetric) ?? fitMetrics[0];
-    const fitKey = aFitMetric === 'cost' ? 'callCost' : aFitMetric;
-    const fitSamples = linePts.filter(p => Number.isFinite(p[fitKey])).map(p => ({ x: p.x, y: p[fitKey], label: p.label }));
+    let fitSamples;
+    if (aFitMetric === 'ttft') {
+      const srcTurns = Array.isArray(detail.ttft_history) && detail.ttft_history.length
+        ? detail.ttft_history
+        : [...turns].reverse().map((turn, idx) => ({ seq: idx + 1, ttft_ms: turn.ttft_ms })).filter(x => Number.isFinite(x.ttft_ms));
+      fitSamples = srcTurns.filter(x => Number.isFinite(x.ttft_ms)).map((x, idx) => ({
+        x: idx + 1,
+        y: x.ttft_ms,
+        label: t(`轮#${x.seq ?? (idx + 1)}`, `T#${x.seq ?? (idx + 1)}`),
+      }));
+    } else {
+      const fitKey = aFitMetric === 'cost' ? 'callCost' : aFitMetric;
+      fitSamples = linePts.filter(p => Number.isFinite(p[fitKey])).map(p => ({ x: p.x, y: p[fitKey], label: p.label }));
+    }
     const fitResult = paintFitChart(query('[data-a-fit-svg]'), fitSamples, activeFitOpt[2]);
     query('[data-a-fit-wrap]').hidden = !fitResult;
-    query('[data-a-fit-empty]').hidden = Boolean(fitResult);
+    const fitEmptyEl = query('[data-a-fit-empty]');
+    fitEmptyEl.hidden = Boolean(fitResult);
+    if (!fitResult) {
+      fitEmptyEl.textContent = aFitMetric === 'ttft'
+        ? t('需至少 2 个带 TTFT 的已结束轮次（Codex 按轮次记录首字延迟）', 'Needs at least 2 completed turns with TTFT')
+        : t('暂无足够采样点生成回归拟合', 'Not enough samples for regression fit');
+    }
     if (fitResult) {
-      text('[data-a-fit-badge]', t(`${fitSamples.length} 步 · 均 ${activeFitOpt[3](fitResult.mean)}`, `${fitSamples.length} pts · avg ${activeFitOpt[3](fitResult.mean)}`));
+      const unitLbl = aFitMetric === 'ttft' ? t('轮', 'turns') : t('步', 'pts');
+      text('[data-a-fit-badge]', t(`${fitSamples.length} ${unitLbl} · 均 ${activeFitOpt[3](fitResult.mean)}`, `${fitSamples.length} ${unitLbl} · avg ${activeFitOpt[3](fitResult.mean)}`));
       const rSign = fitResult.r >= 0 ? '+' : '';
       text('[data-a-fit-stats]', `r = ${rSign}${fitResult.r.toFixed(2)} · R² = ${fitResult.r2.toFixed(2)}`);
     } else {
@@ -1878,16 +1898,6 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         });
       }
 
-      if (activeDim === 'calls') {
-        text('[data-s-count]', totalCalls ? t(`近 ${reqs.length} / ${number(totalCalls)} 次`, `${reqs.length} of ${number(totalCalls)}`) : '');
-      } else if (activeDim === 'steps') {
-        text('[data-s-count]', detail.step_count ? t(`共 ${number(detail.step_count)} 条`, `${number(detail.step_count)} steps`) : '');
-      } else if (activeDim === 'turns') {
-        text('[data-s-count]', detail.turn_count ? t(`共 ${number(detail.turn_count)} 轮`, `${number(detail.turn_count)} turns`) : '');
-      } else {
-        text('[data-s-count]', totalCalls || totalSteps ? t(`${number(totalCalls)} 调用 · ${number(totalSteps)} 步`, `${number(totalCalls)} calls · ${number(totalSteps)} steps`) : '');
-      }
-
       const sortedReqs = callsSort === 'cost'
         ? [...reqs].sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1))
         : callsSort === 'slow'
@@ -1896,12 +1906,25 @@ function createSessionDetails(shadow, trigger, isZh = false) {
             return diff !== 0 ? diff : (b.duration_ms ?? -1) - (a.duration_ms ?? -1);
           })
           : reqs;
+      const displayReqs = sortedReqs.slice(0, 200);
+
+      if (activeDim === 'calls') {
+        text('[data-s-count]', totalCalls
+          ? (displayReqs.length === totalCalls ? t(`共 ${number(totalCalls)} 次`, `${number(totalCalls)} calls`) : t(`近 ${displayReqs.length} / ${number(totalCalls)} 次`, `${displayReqs.length} of ${number(totalCalls)}`))
+          : '');
+      } else if (activeDim === 'steps') {
+        text('[data-s-count]', detail.step_count ? t(`共 ${number(detail.step_count)} 条`, `${number(detail.step_count)} steps`) : '');
+      } else if (activeDim === 'turns') {
+        text('[data-s-count]', detail.turn_count ? t(`共 ${number(detail.turn_count)} 轮`, `${number(detail.turn_count)} turns`) : '');
+      } else {
+        text('[data-s-count]', totalCalls || totalSteps ? t(`${number(totalCalls)} 调用 · ${number(totalSteps)} 步`, `${number(totalCalls)} calls · ${number(totalSteps)} steps`) : '');
+      }
 
       const reqTbody = query('[data-request-rows]');
-      if (!sortedReqs.length) {
-        fillRows('[data-request-rows]', [], t('暂无模型调用记录', 'No model calls recorded'), 6);
+      if (!displayReqs.length) {
+        fillRows('[data-request-rows]', [], t('暂无模型调用记录', 'No model calls recorded'), 7);
       } else {
-        reqTbody.replaceChildren(...sortedReqs.map((req, idx) => {
+        reqTbody.replaceChildren(...displayReqs.map((req, idx) => {
           const tr = document.createElement('tr');
           const cSeq = document.createElement('td');
           cSeq.className = 'col-seq';
@@ -1913,9 +1936,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
           const cSpd = document.createElement('td');
           cSpd.className = 'col-spd';
-          cSpd.textContent = Number.isFinite(req.speed)
-            ? `${req.speed.toFixed(1)} tok/s`
-            : (Number.isFinite(req.duration_ms) ? duration(req.duration_ms) : formatTime(req.ts) || '—');
+          cSpd.textContent = Number.isFinite(req.speed) ? `${req.speed.toFixed(1)} tok/s` : '—';
+
+          const cSpan = document.createElement('td');
+          cSpan.textContent = Number.isFinite(req.duration_ms) ? duration(req.duration_ms) : '—';
 
           const cTok = document.createElement('td');
           const thinkStr = Number.isFinite(req.reasoning) && req.reasoning > 0 ? compact(req.reasoning) : '0';
@@ -1930,7 +1954,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
           cCost.className = 'col-cost';
           cCost.textContent = usd(req.cost);
 
-          tr.append(cSeq, cModel, cSpd, cTok, cCache, cCost);
+          tr.append(cSeq, cModel, cSpd, cSpan, cTok, cCache, cCost);
           return tr;
         }));
       }
