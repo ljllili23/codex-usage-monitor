@@ -44,7 +44,7 @@ The launcher uses a loopback-only debugging connection. Other software running o
 .venv/bin/python install_app.py --enable-autostart
 ```
 
-Keep using the ChatGPT icon in the Dock, Finder, or Spotlight. A per-user macOS background helper waits for ChatGPT to open. A fresh foreground launch may briefly close and reopen once so the app can start with its local debugging port. The helper skips the restart if it sees recent Codex activity or if you have already started interacting with the window. It waits for the next launch after you quit ChatGPT.
+Keep using the ChatGPT icon in the Dock, Finder, or Spotlight. A per-user macOS background helper waits for ChatGPT to open. A fresh foreground launch may briefly close and reopen once so the app can start with its local debugging port. Clicks and scrolling briefly delay the check. The helper skips the restart if it detects Codex activity or keyboard input after ChatGPT opens. It waits for the next launch after you quit ChatGPT.
 
 To disable automatic loading, run `.venv/bin/python install_app.py --disable-autostart`. A debugging session already started ends when you quit ChatGPT. The helper writes startup messages to `~/Library/Application Support/Codex Usage Monitor/autostart.log`.
 

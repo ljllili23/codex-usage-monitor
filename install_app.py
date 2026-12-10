@@ -51,7 +51,7 @@ def build_bundle(bundle, interpreter):
             'CFBundleDisplayName': 'Codex Usage Monitor',
             'CFBundleExecutable': 'Launch',
             'CFBundlePackageType': 'APPL',
-            'CFBundleShortVersionString': '0.3.2',
+            'CFBundleShortVersionString': '0.3.4',
             'CFBundleVersion': '1',
             'LSMinimumSystemVersion': '14.0',
             'LSUIElement': True,
@@ -89,11 +89,13 @@ def set_autostart(target=None, interpreter=None):
     job = f'{domain}/{AGENT_ID}'
     launchctl = '/bin/launchctl'
     previous = path.read_bytes() if path.exists() else None
-    if previous is not None and plistlib.loads(previous).get('Label') != AGENT_ID:
+    previous_config = plistlib.loads(previous) if previous is not None else None
+    if previous_config is not None and previous_config.get('Label') != AGENT_ID:
         raise FileExistsError(f'自动启动配置路径已被占用：{path}')
-    if subprocess.run([launchctl, 'print', job], capture_output=True).returncode == 0:
-        subprocess.run([launchctl, 'bootout', job], check=True)
+    loaded = subprocess.run([launchctl, 'print', job], capture_output=True).returncode == 0
     if target is None:
+        if loaded:
+            subprocess.run([launchctl, 'bootout', job], check=True)
         path.unlink(missing_ok=True)
         return
 
@@ -112,6 +114,11 @@ def set_autostart(target=None, interpreter=None):
         'StandardOutPath': log,
         'StandardErrorPath': log,
     }
+    if loaded and previous_config == config:
+        subprocess.run([launchctl, 'kickstart', '-k', job], check=True)
+        return
+    if loaded:
+        subprocess.run([launchctl, 'bootout', job], check=True)
     launch_agents.mkdir(parents=True, exist_ok=True)
     staging = None
     try:

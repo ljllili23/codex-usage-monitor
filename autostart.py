@@ -9,15 +9,17 @@ import time
 from monitor import APP, STATE_DIR, chatgpt_pids, debug_ports, launch, running_debug_port
 
 
-STARTUP_GRACE = 2.0
+STARTUP_GRACE = 4.0
 STARTUP_WINDOW = 25.0
 QUIT_CHECK_TIMEOUT = 12.0
 QUIT_TIMEOUT = 6.0
+REOPEN_DELAY = 1.5
 POLL = 1.0
 QUIT_REQUEST_MARKER = 'codex-monitor-requesting-quit'
 REOPEN_STATUS = {
-    'session': '检测到近期 Codex 会话活动，跳过重开。',
-    'input': '检测到键盘或鼠标操作，跳过重开。',
+    'session': '检测到 ChatGPT 启动后的 Codex 会话活动，跳过重开。',
+    'typing': '检测到键盘输入，跳过重开。',
+    'pointer': '启动窗口内鼠标操作仍未结束，跳过重开。',
     'gone': '原 ChatGPT 窗口已退出。',
     'declined': 'ChatGPT 未接受正常退出请求。',
     'starting': 'ChatGPT 在启动等待时间内未就绪。',
@@ -47,7 +49,7 @@ def recent_activity(sessions, cutoff):
 
 
 def request_quit(pid, observed_at, sessions):
-    if recent_activity(sessions, observed_at - 10):
+    if recent_activity(sessions, observed_at):
         return 'session'
     deadline = observed_at + STARTUP_WINDOW
     timeout = min(QUIT_CHECK_TIMEOUT, deadline - time.time())
@@ -78,10 +80,10 @@ def reopen_after_quit(pids):
         remaining = chatgpt_pids()
         if not remaining:
             # Leave a short gap for the old app to unregister from Launch Services.
-            time.sleep(0.5)
+            time.sleep(REOPEN_DELAY)
             if not chatgpt_pids():
                 launch()
-                print('ChatGPT 已使用本机调试端口重新打开。', flush=True)
+                print('已请求以本机调试模式重新打开 ChatGPT，等待标题栏挂载。', flush=True)
                 return True
             return False
         if remaining != pids:
@@ -126,6 +128,8 @@ def supervise():
             if pids != known_pids:
                 known_pids = pids
                 observed_at = time.time() if len(pids) == 1 and now >= suppress_reopen_until else None
+                if pids:
+                    suppress_reopen_until = 0
                 pending = None
                 attach_after = 0
                 if observed_at is not None:
@@ -143,7 +147,7 @@ def supervise():
                 # A debug launch might not be listening yet. Leave it to initialize.
                 if not debug_ports(pids):
                     decision = request_quit(next(iter(pids)), started, sessions)
-                    if decision in ('starting', 'background', 'timeout'):
+                    if decision in ('starting', 'background', 'timeout', 'pointer'):
                         if decision == 'timeout' and pending != 'timeout':
                             print('macOS 退出检查超时，将在本次启动内重试。', flush=True)
                         observed_at = started
@@ -151,8 +155,8 @@ def supervise():
                     elif decision in ('sent', 'quit-pending'):
                         if decision == 'quit-pending':
                             print('正在确认 ChatGPT 是否已退出。', flush=True)
-                        suppress_reopen_until = now + QUIT_TIMEOUT + STARTUP_WINDOW
                         if reopen_after_quit(pids):
+                            suppress_reopen_until = now + QUIT_TIMEOUT + STARTUP_WINDOW
                             continue
                     else:
                         print(REOPEN_STATUS.get(decision, 'ChatGPT 启动检查返回未知状态。'), flush=True)
