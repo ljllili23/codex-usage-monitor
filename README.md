@@ -1,0 +1,46 @@
+# Codex Usage Monitor
+
+[简体中文](README.zh-CN.md) · [Download the macOS package](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
+
+A local titlebar widget for Codex chats in the ChatGPT desktop app on macOS. Hover over a metric for a quick view or click the chevron for **Overview** (概览), **Usage** (用量), and **Steps** (步骤). The interface is in Simplified Chinese.
+
+![Synthetic preview of Codex Usage Monitor](docs/preview.png)
+
+## What it shows
+
+The monitor reads local Codex rollout records for the selected chat. It displays input and cached token usage, output and reasoning token counts, context-window occupancy, time to first token, recent turns and steps, and recorded account quota windows. Missing fields display `—`. Step entries include event type, duration, and token count when available.
+
+Generation speed is estimated from completed output segments. The chat average is weighted by segment duration. Context occupancy uses the latest recorded input token count and context window, with a cached and uncached split when available.
+
+Quota figures are account-level snapshots with their recorded time and reset time. Real billing and per-source context attribution are unavailable in the local records used here.
+
+## Requirements and installation
+
+- macOS with the ChatGPT desktop app and Codex available. Tested on macOS 26.5.1 with ChatGPT desktop build `26.1201.41126`. App updates can change the titlebar and chat selectors.
+- Python 3.10 or newer.
+
+Unzip the release package or clone the repository. Run these commands in that folder.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+Fully quit ChatGPT, then run `./launch.command` or double-click `launch.command` in Finder. The launcher can reuse an existing local debugging session. The monitor runs in the background until ChatGPT exits.
+
+The launcher uses a loopback-only debugging connection. Other software running on the same Mac can still access a localhost CDP endpoint while it is active; use it only on a trusted machine. Quit the debug-launched app and relaunch ChatGPT normally to stop the debugging session and overlay.
+
+## Tests
+
+From a source checkout with Google Chrome installed, install Playwright and run the suite.
+
+```sh
+.venv/bin/python -m pip install playwright
+.venv/bin/python -m unittest discover -s tests
+```
+
+## References and inspiration
+
+- [Antigravity Usage Monitor](https://github.com/yuhuan-dev/antigravity-usage-monitor) and [Codex-Monitor](https://github.com/KevinKE93/Codex-Monitor)
+
+Independent project. [MIT License](LICENSE)

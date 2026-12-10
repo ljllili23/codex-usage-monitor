@@ -1,0 +1,46 @@
+# Codex Usage Monitor
+
+[English](README.md) · [下载 macOS 版本](https://github.com/ljllili23/codex-usage-monitor/releases/latest)
+
+适用于 macOS ChatGPT 桌面应用的 Codex 标题栏工具。悬停可看单项指标，点击末端箭头可打开**概览、用量和步骤**。读数随选中的聊天切换。
+
+![Codex Usage Monitor 合成示例](docs/preview.png)
+
+## 显示内容
+
+工具只读当前聊天对应的本地 Codex 日志，显示输入、缓存、输出和推理 token、上下文窗口、首 token 延迟、轮次和步骤，以及已记录的账户额度。步骤明细包含事件类型、耗时和日志记录的 token 数。缺失的数据显示 `—`。
+
+生成速度按已完成的输出片段估算，平均速度按片段耗时加权。上下文占比使用最近一次记录的输入 token 和上下文窗口，并在日志提供缓存数据时显示拆分。
+
+额度是带记录时间和重置时间的账户级快照。当前日志数据无法提供真实费用或按工具结果、系统提示词等来源拆分上下文。
+
+## 环境与安装
+
+- macOS，以及支持 Codex 的 ChatGPT 桌面应用。已在 macOS 26.5.1 和 ChatGPT 桌面版 `26.1201.41126` 测试。应用更新可能改变界面定位标记。
+- Python 3.10 或更高版本。
+
+解压发布包或克隆仓库。在对应目录安装依赖。
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+```
+
+完全退出 ChatGPT，再运行 `./launch.command`，也可以在 Finder 中双击它。启动器可以复用已开启的本地调试会话。刷新进程在后台运行，随 ChatGPT 退出而停止。
+
+启动器仅使用本机回环地址进行调试。同一台 Mac 上的其他软件仍可访问运行中的 localhost CDP 端点，因此请只在可信设备上使用。退出以调试模式启动的应用，再正常启动 ChatGPT，即可停止调试会话和叠加层。
+
+## 测试
+
+在源码目录安装 Google Chrome 和 Playwright 后运行下列命令。
+
+```sh
+.venv/bin/python -m pip install playwright
+.venv/bin/python -m unittest discover -s tests
+```
+
+## 参考与灵感
+
+- [Antigravity Usage Monitor](https://github.com/yuhuan-dev/antigravity-usage-monitor)和 [Codex-Monitor](https://github.com/KevinKE93/Codex-Monitor)
+
+独立项目，采用 [MIT 许可证](LICENSE)。

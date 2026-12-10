@@ -1,0 +1,10 @@
+.DS_Store
+.venv/
+__pycache__/
+*.pyc
+*.jsonl
+*.log
+*.zip
+.monitor.lock
+.titlebar-verification-*
+验证结果.json
