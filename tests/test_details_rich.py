@@ -387,6 +387,7 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('File Edit', analytics_text)
             self.assertIn('exec_command', analytics_text)
             self.assertGreaterEqual(panel.locator('[data-a-fit-svg] circle').count(), 2)
+            self.assertEqual(panel.locator('[data-a-line-svg] text.a-axis-txt').count(), 4)
             self.assertIn('Peak #2 · 5.6k', panel.inner_text())
             panel.locator('[data-a-line-metrics]').get_by_role('button', name='Output').click()
             self.assertIn('Peak #2 · 600', panel.inner_text())

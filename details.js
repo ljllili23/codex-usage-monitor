@@ -992,7 +992,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     state.raf = requestAnimationFrame(step);
   }
 
-  function renderAreaChart({ svg, axis, tip, peakEl, metaEl, gradId, W, H, pts, valKey = 'tokens', peak, metaText, formatPeak, formatTip }) {
+  function renderAreaChart({ svg, axis, tip, peakEl, metaEl, gradId, W, H, pts, valKey = 'tokens', peak, metaText, formatPeak, formatTip, adaptiveY = false, formatY = null }) {
     if (!pts || pts.length < 2) {
       const prev = svgMorphCache.get(svg);
       if (prev?.raf) cancelAnimationFrame(prev.raf);
@@ -1001,7 +1001,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       return false;
     }
     const vals = pts.map(p => (Number.isFinite(p[valKey]) ? p[valKey] : 0));
-    const sig = `${W}:${H}:${pts.map((p, i) => `${p.label}=${vals[i]}`).join('|')}`;
+    const sig = `${W}:${H}:${adaptiveY ? 1 : 0}:${formatY ? 1 : 0}:${pts.map((p, i) => `${p.label}=${vals[i]}`).join('|')}`;
     const cached = svgMorphCache.get(svg);
     if (cached && cached.sig === sig && !cached.raf && svg.childElementCount > 0) {
       if (metaEl && metaText !== undefined) metaEl.textContent = metaText;
@@ -1018,12 +1018,32 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       if (peak) peakEl.textContent = formatPeak(peak);
     }
     const topPad = 10, baseY = H - 8;
-    const minVal = Math.min(0, ...vals);
-    const maxVal = Math.max(1e-6, ...vals);
+    const leftX = formatY ? 40 : 6;
+    const rightX = W - 6;
+    const dMin = Math.min(...vals);
+    const dMax = Math.max(...vals);
+    const rawSpan = dMax - dMin;
+    let minVal, maxVal;
+    if (adaptiveY) {
+      if (rawSpan > 1e-6) {
+        const pad = rawSpan * 0.16;
+        minVal = Math.max(0, dMin - pad);
+        maxVal = dMax + pad * 0.55;
+      } else if (dMax > 0) {
+        minVal = Math.max(0, dMin * 0.8);
+        maxVal = dMax * 1.2;
+      } else {
+        minVal = 0;
+        maxVal = 1;
+      }
+    } else {
+      minVal = Math.min(0, dMin);
+      maxVal = Math.max(1e-6, dMax);
+    }
     const span = Math.max(1e-6, maxVal - minVal);
     const coords = pts.map((p, idx) => ({
       ...p,
-      x: +((idx * (W - 12)) / (pts.length - 1) + 6).toFixed(1),
+      x: +(leftX + (idx * (rightX - leftX)) / (pts.length - 1)).toFixed(1),
       y: +(baseY - ((vals[idx] - minVal) / span) * (baseY - topPad)).toFixed(1),
     }));
 
@@ -1035,12 +1055,19 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     );
     defs.append(grad);
     const children = [defs];
-    for (const frac of [0.25, 0.5, 0.75]) {
+    const gridFracs = formatY ? [0, 0.33, 0.67, 1] : [0.25, 0.5, 0.75];
+    for (const frac of gridFracs) {
       const gy = (topPad + (baseY - topPad) * frac).toFixed(1);
-      children.push(svgEl('line', { x1: 0, y1: gy, x2: W, y2: gy, stroke: 'var(--ct-rule)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+      children.push(svgEl('line', { x1: formatY ? leftX : 0, y1: gy, x2: formatY ? rightX : W, y2: gy, stroke: 'var(--ct-rule)', 'stroke-width': 1, 'stroke-dasharray': '3 3' }));
+      if (formatY) {
+        const yv = minVal + span * (1 - frac);
+        const yl = svgEl('text', { x: 2, y: +(Number(gy) + 3).toFixed(1), class: 'a-axis-txt' });
+        yl.textContent = formatY(yv);
+        children.push(yl);
+      }
     }
     const areaPath = svgEl('path', { fill: `url(#${gradId})` });
-    const linePath = svgEl('path', { fill: 'none', stroke: 'light-dark(#2563eb, #4f8ff7)', 'stroke-width': 2.1, 'stroke-linecap': 'round' });
+    const linePath = svgEl('path', { fill: 'none', stroke: 'light-dark(#2563eb, #4f8ff7)', 'stroke-width': 2.1, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
     children.push(areaPath, linePath);
 
     const cross = svgEl('line', { x1: 0, y1: topPad, x2: 0, y2: baseY, stroke: 'var(--ct-muted)', 'stroke-width': 1, 'stroke-dasharray': '2 2' });
@@ -1050,7 +1077,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const hit = svgEl('rect', { x: 0, y: 0, width: W, height: H, fill: 'transparent' });
     hit.addEventListener('pointermove', ev => {
       const rect = svg.getBoundingClientRect();
-      const rel = Math.max(0, Math.min(1, (ev.clientX - rect.left) / Math.max(1, rect.width)));
+      const svgX = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W;
+      const rel = Math.max(0, Math.min(1, (svgX - leftX) / Math.max(1, rightX - leftX)));
       const pt = coords[Math.round(rel * (coords.length - 1))];
       cross.setAttribute('x1', pt.x);
       cross.setAttribute('x2', pt.x);
@@ -1074,6 +1102,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     animateMorphPath(svg, areaPath, linePath, coords, baseY, topPad, sig);
 
     if (axis) {
+      axis.style.paddingLeft = formatY ? `${((leftX - 4) / W * 100).toFixed(1)}%` : '';
       const tickCount = Math.min(5, pts.length);
       const ticks = [];
       for (let i = 0; i < tickCount; i += 1) {
@@ -1573,11 +1602,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       };
     });
     const lineMetrics = [
-      ['net', t('净Token', 'New'), v => compact(v)],
-      ['output', t('输出', 'Output'), v => compact(v)],
-      ['tps', 'TPS', v => `${v.toFixed(1)} t/s`],
-      ['span', t('耗时', 'Span'), v => duration(v)],
-      ['cost', t('费用', 'Cost'), v => usd(v)],
+      ['net', t('净Token', 'New'), v => compact(v), v => compact(v)],
+      ['output', t('输出', 'Output'), v => compact(v), v => compact(v)],
+      ['tps', 'TPS', v => `${v.toFixed(1)} t/s`, v => `${Math.round(v)}`],
+      ['span', t('耗时', 'Span'), v => duration(v), v => duration(v)],
+      ['cost', t('费用', 'Cost'), v => usd(v), v => usd(v)],
     ];
     if (!lineMetrics.some(([k]) => k === aLineMetric)) aLineMetric = 'net';
     renderPillSwitch(query('[data-a-line-metrics]'), lineMetrics.map(([k, lbl]) => [k, lbl]), aLineMetric, next => {
@@ -1606,6 +1635,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       pts: lineSeries,
       valKey: 'val',
       peak: linePeak,
+      adaptiveY: true,
+      formatY: activeLineOpt[3],
       formatPeak: pk => t(`峰值 ${pk.label} · ${fmtLine(pk.val)}`, `Peak ${pk.label} · ${fmtLine(pk.val)}`),
       formatTip: pt => aLineMetric === 'net'
         ? `${pt.label} · ${fmtLine(pt.val)} (${t('新输入', 'In')} ${compact(pt.newIn)} + ${t('输出', 'Out')} ${compact(pt.output)})`
