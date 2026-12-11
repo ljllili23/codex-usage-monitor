@@ -468,3 +468,93 @@ class RichDetailsUiTest(unittest.TestCase):
             state = page.evaluate(monitor.build_widget('en-US'))
             self.assertEqual(state['thread'], active_id)
             browser.close()
+
+    def test_chart_brush_zoom_and_reset(self):
+        thread = '22222222-2222-2222-2222-222222222222'
+        html = f"""<!doctype html><meta charset="utf-8">
+        <header data-app-shell-main-titlebar><div class="ms-auto"></div></header>
+        <nav><div data-app-action-sidebar-thread-id="local:{thread}" data-app-action-sidebar-thread-active="true">A</div></nav>
+        <div data-above-composer-conversation-id="local:{thread}"></div>"""
+        reqs = [
+            {
+                'seq': 10 - i,
+                'ts': 1700001000 - i * 30,
+                'model': 'gpt-5',
+                'input': 20000 + (9 - i) * 5000,
+                'cached': 15000 + (9 - i) * 4000,
+                'output': 150 + i * 20,
+                'reasoning': 20,
+                'speed': 30.0 + (i % 4) * 12.0,
+                'ttft_ms': 400 + i * 50,
+                'duration_ms': 2000 + i * 150,
+                'cost': 0.01 + i * 0.002,
+            }
+            for i in range(10)
+        ]
+        reading = {
+            'speed': 42.0, 'ttft_ms': 550, 'context_percent': 45, 'speed_history': [30, 42, 54],
+            'detail': {
+                'meta': {'cwd': '/repo', 'model': 'gpt-5', 'compactions': 0},
+                'context': {'input': 65000, 'cached': 51000, 'window': 128000},
+                'latest': {'input': 65000, 'cached': 51000, 'output': 330, 'reasoning': 20},
+                'totals': {'input': 425000, 'cached': 330000, 'output': 2400, 'reasoning': 200},
+                'cost': 0.19,
+                'avg_speed': 44.0,
+                'request_count': 10,
+                'turn_count': 2,
+                'step_count': 4,
+                'requests': reqs,
+                'models': {'gpt-5': {'requests': 10, 'input': 425000, 'cached': 330000, 'output': 2400, 'reasoning': 200, 'cost': 0.19}},
+            },
+        }
+        def drag_slice(page, locator, start_frac=0.22, end_frac=0.72):
+            box = locator.bounding_box()
+            y = box['y'] + box['height'] * 0.5
+            x0 = box['x'] + box['width'] * start_frac
+            x1 = box['x'] + box['width'] * end_frac
+            page.mouse.move(x0, y)
+            page.mouse.down()
+            page.mouse.move(x1, y, steps=8)
+            page.mouse.up()
+
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={'width': 980, 'height': 820})
+            page.set_content(html)
+            st = page.evaluate(monitor.build_widget('en-US'))
+            page.evaluate(f"args => window[Symbol.for('local.codex.titlebar.metrics.v1')].update(...args)", [thread, st['revision'], reading])
+            page.locator('[data-metric="context"]').click()
+            panel = page.locator('#ct-session-detail')
+            panel.get_by_role('tab', name='Usage').click()
+            # 1. Context Trend drag-zoom and Reset button
+            self.assertEqual(panel.locator('[data-u-trend-meta]').inner_text(), 'Context (10 pts) · Hover or drag to zoom')
+            self.assertTrue(panel.locator('[data-u-reset]').is_hidden())
+            drag_slice(page, panel.locator('[data-u-svg]'), 0.22, 0.72)
+            self.assertFalse(panel.locator('[data-u-reset]').is_hidden())
+            self.assertIn('Reset (', panel.locator('[data-u-reset]').inner_text())
+            self.assertNotIn('(10 pts)', panel.locator('[data-u-trend-meta]').inner_text())
+            panel.locator('[data-u-reset]').click()
+            self.assertTrue(panel.locator('[data-u-reset]').is_hidden())
+            self.assertIn('(10 pts)', panel.locator('[data-u-trend-meta]').inner_text())
+
+            # 2. Analytics Session Trend & Trend Fit drag-zoom + dblclick/button reset
+            panel.get_by_role('tab', name='Steps').click()
+            panel.get_by_role('button', name='Analytics').click()
+            self.assertIn('10 calls', panel.locator('[data-a-line-badge]').inner_text())
+            drag_slice(page, panel.locator('[data-a-line-svg]'), 0.25, 0.75)
+            self.assertFalse(panel.locator('[data-a-line-reset]').is_hidden())
+            self.assertIn('Reset (#', panel.locator('[data-a-line-reset]').inner_text())
+            self.assertNotIn('10 calls', panel.locator('[data-a-line-badge]').inner_text())
+            panel.locator('[data-a-line-svg]').dblclick()
+            self.assertTrue(panel.locator('[data-a-line-reset]').is_hidden())
+            self.assertIn('10 calls', panel.locator('[data-a-line-badge]').inner_text())
+
+            self.assertIn('10 pts', panel.locator('[data-a-fit-badge]').inner_text())
+            drag_slice(page, panel.locator('[data-a-fit-svg]'), 0.25, 0.78)
+            self.assertFalse(panel.locator('[data-a-fit-reset]').is_hidden())
+            self.assertIn('Reset (#', panel.locator('[data-a-fit-reset]').inner_text())
+            self.assertNotIn('10 pts', panel.locator('[data-a-fit-badge]').inner_text())
+            panel.locator('[data-a-fit-reset]').click()
+            self.assertTrue(panel.locator('[data-a-fit-reset]').is_hidden())
+            self.assertIn('10 pts', panel.locator('[data-a-fit-badge]').inner_text())
+            browser.close()

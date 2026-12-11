@@ -158,7 +158,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .a-card { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--ct-rule); }
       .a-card-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
       .a-card-title { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 630; }
-      .a-fit-svg { display: block; width: 100%; height: 118px; overflow: visible; cursor: crosshair; margin-top: 4px; }
+      .a-fit-wrap { position: relative; }
+      .a-fit-svg { display: block; width: 100%; height: 118px; overflow: visible; cursor: crosshair; margin-top: 4px; user-select: none; -webkit-user-select: none; touch-action: none; }
+      .chart-brush { fill: light-dark(rgb(37 99 235 / .16), rgb(79 143 247 / .22)); stroke: light-dark(#2563eb, #4f8ff7); stroke-width: 1; pointer-events: none; }
       .a-ci-band { fill: light-dark(#2563eb, #4f8ff7); fill-opacity: .14; stroke: light-dark(#2563eb, #4f8ff7); stroke-opacity: .24; stroke-width: .75; }
       .a-fit-line { fill: none; stroke: light-dark(#2563eb, #4f8ff7); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
       .a-ols-line { stroke: var(--ct-muted); stroke-width: 1.1; stroke-dasharray: 3.5 3; opacity: .78; }
@@ -211,10 +213,15 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .dot-ca { background: light-dark(#2563eb, #4f8ff7); }
       .dot-out { background: light-dark(#0d9488, #2dd4bf); }
       .trend-wrap { position: relative; margin-top: 8px; }
-      .trend-peak-row { display: flex; justify-content: center; margin-bottom: 2px; min-height: 18px; }
+      .trend-peak-row { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 2px; min-height: 18px; flex-wrap: wrap; }
+      .trend-peak-row[hidden] { display: none; }
       .trend-peak { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 600;
         background: color-mix(in srgb, var(--ct-context) 14%, var(--ct-fill)); border: 1px solid color-mix(in srgb, var(--ct-context) 34%, var(--ct-rule)); }
-      .trend-svg { display: block; width: 100%; height: 124px; overflow: visible; cursor: crosshair; }
+      .trend-reset { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 10px; font-weight: 600;
+        color: var(--ct-text); background: var(--ct-fill); border: 1px solid var(--ct-rule); cursor: pointer; font-family: inherit; }
+      .trend-reset:hover { border-color: var(--ct-context); color: var(--ct-context); }
+      .trend-reset[hidden] { display: none; }
+      .trend-svg { display: block; width: 100%; height: 124px; overflow: visible; cursor: crosshair; user-select: none; -webkit-user-select: none; touch-action: none; }
       .trend-x { display: flex; justify-content: space-between; margin-top: 4px; color: var(--ct-muted); font-size: 10px; }
       .trend-tip { position: absolute; top: 24px; left: 8px; padding: 4px 8px; border-radius: 7px; font-size: 10.5px;
         background: var(--ct-card); border: 1px solid var(--ct-rule); box-shadow: light-dark(0 4px 12px rgb(0 0 0 / .14), 0 6px 18px rgb(0 0 0 / .32)); pointer-events: none; white-space: nowrap; z-index: 2; }
@@ -318,7 +325,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
             <span class="session-note" data-u-trend-meta></span>
           </div>
           <div class="trend-wrap">
-            <div class="trend-peak-row"><span class="trend-peak" data-u-peak hidden></span></div>
+            <div class="trend-peak-row"><span class="trend-peak" data-u-peak hidden></span><button class="trend-reset" type="button" data-u-reset hidden></button></div>
             <svg class="trend-svg" viewBox="0 0 480 124" preserveAspectRatio="none" data-u-svg></svg>
             <div class="trend-x" data-u-axis></div>
             <div class="trend-tip" data-u-tip hidden></div>
@@ -372,7 +379,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
                 <div class="pill-switch subtle" role="group" aria-label="${t('走势指标', 'Trend metric')}" data-a-line-metrics></div>
               </div>
               <div class="trend-wrap" data-a-line-wrap>
-                <div class="trend-peak-row"><span class="trend-peak" data-a-line-peak hidden></span></div>
+                <div class="trend-peak-row"><span class="trend-peak" data-a-line-peak hidden></span><button class="trend-reset" type="button" data-a-line-reset hidden></button></div>
                 <svg class="trend-svg" viewBox="0 0 460 112" preserveAspectRatio="none" data-a-line-svg style="height:112px"></svg>
                 <div class="trend-x" data-a-line-axis></div>
                 <div class="trend-tip" data-a-line-tip hidden></div>
@@ -384,8 +391,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
                 <div class="a-card-title"><span>${t('趋势拟合', 'Trend Fit')}</span><span class="session-badge" data-a-fit-badge>—</span></div>
                 <div class="pill-switch subtle" role="group" aria-label="${t('拟合指标', 'Fit metric')}" data-a-fit-metrics></div>
               </div>
-              <div data-a-fit-wrap>
+              <div class="a-fit-wrap" data-a-fit-wrap>
+                <div class="trend-peak-row" data-a-fit-zoom-row hidden><button class="trend-reset" type="button" data-a-fit-reset hidden></button></div>
                 <svg class="a-fit-svg" viewBox="0 0 460 118" data-a-fit-svg></svg>
+                <div class="trend-tip" data-a-fit-tip hidden style="top:14px"></div>
                 <div class="a-fit-foot">
                   <span class="a-leg">
                     <span class="a-leg-item"><i class="a-leg-dot"></i>${t('观测值', 'Obs')}</span>
@@ -464,9 +473,127 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   let callsSort = 'latest';
   let aLineMetric = typeof savedUi.aLineMetric === 'string' ? savedUi.aLineMetric : 'total';
   let aFitMetric = typeof savedUi.aFitMetric === 'string' ? savedUi.aFitMetric : 'tps';
+  let zoomRanges = { usage: null, line: null, fit: null };
   let lastThread = null;
   let invoker = trigger;
   const svgMorphCache = new WeakMap();
+  const svgBrushCfg = new WeakMap();
+  const svgBrushBound = new WeakSet();
+  const brushDraggingSvgs = new WeakSet();
+
+  function applyZoomSlice(pts, range) {
+    if (!Array.isArray(pts) || pts.length < 2) {
+      return { pts: pts ?? [], offset: 0, total: Array.isArray(pts) ? pts.length : 0, zoomed: false };
+    }
+    if (!range) return { pts, offset: 0, total: pts.length, zoomed: false };
+    const lo = Math.max(0, Math.min(pts.length - 2, range.lo));
+    const hi = Math.max(lo + 1, Math.min(pts.length - 1, range.hi));
+    return { pts: pts.slice(lo, hi + 1), offset: lo, total: pts.length, zoomed: lo > 0 || hi < pts.length - 1 };
+  }
+
+  function updateResetBtn(btn, slice, onReset) {
+    if (!btn) return false;
+    btn.hidden = !slice.zoomed;
+    if (!slice.zoomed) { btn.onclick = null; return false; }
+    const a = slice.pts[0]?.label ?? '';
+    const b = slice.pts[slice.pts.length - 1]?.label ?? '';
+    btn.textContent = t(`↺ 重置 (${a}~${b})`, `↺ Reset (${a}–${b})`);
+    btn.onclick = onReset;
+    return true;
+  }
+
+  function resolveBrushSlice(ptXs, bx0, bx1) {
+    let lo = ptXs.findIndex(px => px >= bx0 - 1.5);
+    let hi = -1;
+    for (let i = ptXs.length - 1; i >= 0; i -= 1) {
+      if (ptXs[i] <= bx1 + 1.5) { hi = i; break; }
+    }
+    const nearest = target => {
+      let best = 0, bestDist = Infinity;
+      for (let i = 0; i < ptXs.length; i += 1) {
+        const d = Math.abs(ptXs[i] - target);
+        if (d < bestDist) { bestDist = d; best = i; }
+      }
+      return best;
+    };
+    if (lo < 0 || hi < 0 || hi <= lo) {
+      lo = nearest(bx0);
+      hi = nearest(bx1);
+      if (lo > hi) [lo, hi] = [hi, lo];
+    }
+    return [lo, hi];
+  }
+
+  function setSvgBrush(svg, cfg) {
+    svgBrushCfg.set(svg, cfg);
+    if (svgBrushBound.has(svg)) return;
+    svgBrushBound.add(svg);
+    const toSvgX = (clientX, c) => {
+      const rect = svg.getBoundingClientRect();
+      const raw = ((clientX - rect.left) / Math.max(1, rect.width)) * c.W;
+      return Math.max(c.leftX, Math.min(c.rightX, raw));
+    };
+    svg.addEventListener('dblclick', () => {
+      const c = svgBrushCfg.get(svg);
+      if (c?.onReset) c.onReset();
+    });
+    svg.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0) return;
+      const c = svgBrushCfg.get(svg);
+      if (!c || !c.onZoom || !c.ptXs || c.ptXs.length < 2) return;
+      ev.preventDefault();
+      const startClientX = ev.clientX;
+      const startSvgX = toSvgX(ev.clientX, c);
+      let curSvgX = startSvgX;
+      let brushed = false;
+      const finish = (apply, endClientX) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onCancel);
+        brushDraggingSvgs.delete(svg);
+        if (c.brush) c.brush.style.display = 'none';
+        if (brushed && c.tip) c.tip.hidden = true;
+        if (!apply || !brushed || Math.abs(endClientX - startClientX) < 10) return;
+        const bx0 = Math.min(startSvgX, curSvgX);
+        const bx1 = Math.max(startSvgX, curSvgX);
+        const [lo, hi] = resolveBrushSlice(c.ptXs, bx0, bx1);
+        if (hi > lo && (lo > 0 || hi < c.ptXs.length - 1)) c.onZoom(lo, hi);
+      };
+      const onMove = mv => {
+        curSvgX = toSvgX(mv.clientX, c);
+        if (!brushed && Math.abs(mv.clientX - startClientX) >= 4) {
+          brushed = true;
+          brushDraggingSvgs.add(svg);
+          if (c.onBrushStart) c.onBrushStart();
+        }
+        if (!brushed) return;
+        const bx0 = Math.min(startSvgX, curSvgX);
+        const bx1 = Math.max(startSvgX, curSvgX);
+        if (c.brush) {
+          c.brush.setAttribute('x', bx0.toFixed(1));
+          c.brush.setAttribute('y', c.topPad);
+          c.brush.setAttribute('width', Math.max(1, bx1 - bx0).toFixed(1));
+          c.brush.setAttribute('height', Math.max(1, c.baseY - c.topPad));
+          c.brush.style.display = '';
+        }
+        if (c.tip) {
+          const [lo, hi] = resolveBrushSlice(c.ptXs, bx0, bx1);
+          if (hi > lo) {
+            c.tip.textContent = `${c.labels[lo]} ~ ${c.labels[hi]} · ${t(`${hi - lo + 1} 点`, `${hi - lo + 1} pts`)}`;
+            c.tip.hidden = false;
+            const pctX = (((bx0 + bx1) / 2) / c.W) * 100;
+            c.tip.style.left = pctX > 60 ? 'auto' : `${Math.max(2, pctX - 10)}%`;
+            c.tip.style.right = pctX > 60 ? `${Math.max(2, 100 - pctX - 10)}%` : 'auto';
+          }
+        }
+      };
+      const onUp = up => finish(true, up.clientX);
+      const onCancel = () => finish(false, startClientX);
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onCancel);
+    });
+  }
   const canAnimate = () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && typeof requestAnimationFrame === 'function';
   const query = selector => panel.querySelector(selector);
   const isOpen = () => panel.matches(':popover-open');
@@ -992,12 +1119,13 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     state.raf = requestAnimationFrame(step);
   }
 
-  function renderAreaChart({ svg, axis, tip, peakEl, metaEl, gradId, W, H, pts, valKey = 'tokens', peak, metaText, formatPeak, formatTip, adaptiveY = false, formatY = null }) {
+  function renderAreaChart({ svg, axis, tip, peakEl, metaEl, gradId, W, H, pts, valKey = 'tokens', peak, metaText, formatPeak, formatTip, adaptiveY = false, formatY = null, onZoom = null, onReset = null }) {
     if (!pts || pts.length < 2) {
       const prev = svgMorphCache.get(svg);
       if (prev?.raf) cancelAnimationFrame(prev.raf);
       svg.replaceChildren();
       svgMorphCache.delete(svg);
+      svgBrushCfg.delete(svg);
       return false;
     }
     const vals = pts.map(p => (Number.isFinite(p[valKey]) ? p[valKey] : 0));
@@ -1009,6 +1137,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         peakEl.hidden = !peak;
         if (peak) peakEl.textContent = formatPeak(peak);
       }
+      const existingBrush = svgBrushCfg.get(svg);
+      if (existingBrush) setSvgBrush(svg, { ...existingBrush, onZoom, onReset });
       return true;
     }
     tip.hidden = true;
@@ -1072,10 +1202,13 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
     const cross = svgEl('line', { x1: 0, y1: topPad, x2: 0, y2: baseY, stroke: 'var(--ct-muted)', 'stroke-width': 1, 'stroke-dasharray': '2 2' });
     const dot = svgEl('circle', { r: 4, fill: 'light-dark(#2563eb, #4f8ff7)', stroke: 'var(--ct-card)', 'stroke-width': 1.5 });
+    const brush = svgEl('rect', { class: 'chart-brush' });
     cross.style.display = 'none';
     dot.style.display = 'none';
+    brush.style.display = 'none';
     const hit = svgEl('rect', { x: 0, y: 0, width: W, height: H, fill: 'transparent' });
     hit.addEventListener('pointermove', ev => {
+      if (brushDraggingSvgs.has(svg)) return;
       const rect = svg.getBoundingClientRect();
       const svgX = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * W;
       const rel = Math.max(0, Math.min(1, (svgX - leftX) / Math.max(1, rightX - leftX)));
@@ -1093,12 +1226,20 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       tip.style.right = pctX > 60 ? `${Math.max(2, 100 - pctX - 6)}%` : 'auto';
     });
     hit.addEventListener('pointerleave', () => {
+      if (brushDraggingSvgs.has(svg)) return;
       cross.style.display = 'none';
       dot.style.display = 'none';
       tip.hidden = true;
     });
-    children.push(cross, dot, hit);
+    children.push(brush, cross, dot, hit);
     svg.replaceChildren(...children);
+    setSvgBrush(svg, {
+      W, leftX, rightX, topPad, baseY, brush, tip,
+      ptXs: coords.map(c => c.x),
+      labels: coords.map(c => c.label),
+      onBrushStart: () => { cross.style.display = 'none'; dot.style.display = 'none'; },
+      onZoom, onReset,
+    });
     animateMorphPath(svg, areaPath, linePath, coords, baseY, topPad, sig);
 
     if (axis) {
@@ -1116,9 +1257,14 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     return true;
   }
 
-  function paintTrendSvg(pts, kindLabel, tagText, peak, countUnit, titleText = null) {
+  function paintTrendSvg(pts, kindLabel, tagText, peak, countUnit, titleText = null, brushOpts = {}) {
     const section = query('[data-usage-trend-section]');
     const isSessionCtx = countUnit === 'calls';
+    const slice = applyZoomSlice(pts, zoomRanges.usage);
+    const viewPts = slice.pts;
+    const viewPeak = slice.zoomed
+      ? viewPts.reduce((best, p) => (!best || (p.tokens ?? 0) > (best.tokens ?? 0) ? p : best), null)
+      : peak;
     const ok = renderAreaChart({
       svg: query('[data-u-svg]'),
       axis: query('[data-u-axis]'),
@@ -1128,14 +1274,27 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       gradId: 'ct-trend-grad',
       W: 480,
       H: 124,
-      pts,
+      pts: viewPts,
       valKey: 'tokens',
-      peak,
-      metaText: pts ? t(`${kindLabel} (${pts.length} 点) · 悬停查看详情`, `${kindLabel} (${pts.length} pts) · Hover for details`) : '',
+      peak: viewPeak && (slice.zoomed ? (viewPeak.tokens ?? 0) > 0 : true) ? viewPeak : null,
+      metaText: viewPts.length ? t(`${kindLabel} (${viewPts.length} 点) · 悬停详情 / 框选放大`, `${kindLabel} (${viewPts.length} pts) · Hover or drag to zoom`) : '',
       formatPeak: pk => t(`峰值 ${pk.label} · ${compact(pk.tokens)}`, `Peak ${pk.label} · ${compact(pk.tokens)}`),
       formatTip: pt => isSessionCtx
         ? `${pt.label} · ${t('上下文', 'Context')} ${compact(pt.tokens)}${pt.model ? ` (${pt.model})` : ''}`
         : `${pt.label} · ${compact(pt.tokens)} (${t(`${number(pt.sessions)} 会话`, `${number(pt.sessions)}s`)})`,
+      onZoom: (lo, hi) => {
+        zoomRanges.usage = { lo: slice.offset + lo, hi: slice.offset + hi };
+        brushOpts.onChanged?.();
+      },
+      onReset: () => {
+        if (!zoomRanges.usage) return;
+        zoomRanges.usage = null;
+        brushOpts.onChanged?.();
+      },
+    });
+    updateResetBtn(query('[data-u-reset]'), slice, () => {
+      zoomRanges.usage = null;
+      brushOpts.onChanged?.();
     });
     section.hidden = !ok;
     if (ok) {
@@ -1219,9 +1378,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     return { mean: meanY, r, r2, olsStart: intercept + slope * xMin, olsEnd: intercept + slope * xMax, grid };
   }
 
-  function paintFitChart(svg, pts, fmtVal) {
+  function paintFitChart(svg, pts, fmtVal, brushOpts = null) {
     const fit = computeTrendFit(pts);
-    if (!fit) { svg.replaceChildren(); return null; }
+    if (!fit) { svg.replaceChildren(); svgBrushCfg.delete(svg); return null; }
     const W = 460, H = 118, leftX = 34, rightX = W - 6, topY = 12, baseY = H - 16;
     const allY = [...pts.map(p => p.y), ...fit.grid.map(g => g.low), ...fit.grid.map(g => g.high)];
     let yMin = Math.min(...allY), yMax = Math.max(...allY);
@@ -1263,7 +1422,20 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       dot.append(ttl);
       els.push(dot);
     }
+    const brush = svgEl('rect', { class: 'chart-brush' });
+    brush.style.display = 'none';
+    els.push(brush);
     svg.replaceChildren(...els);
+    if (brushOpts) {
+      setSvgBrush(svg, {
+        W, leftX, rightX, topPad: topY, baseY, brush,
+        tip: brushOpts.tip ?? null,
+        ptXs: pts.map(p => mapX(p.x)),
+        labels: pts.map(p => p.label),
+        onZoom: brushOpts.onZoom,
+        onReset: brushOpts.onReset,
+      });
+    }
     return fit;
   }
 
@@ -1360,6 +1532,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     }
     renderPillSwitch(query('[data-usage-ranges]'), ranges, usageScope, next => {
       usageScope = next;
+      zoomRanges.usage = null;
       saveUiState({ usageScope });
       paintUsage(readings.detail ?? {}, true);
     });
@@ -1411,7 +1584,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       const ctxTag = compCount > 0
         ? t(`本会话 · ${compCount} 次压缩`, `Session · ${compCount} compact`)
         : t('本会话', 'Session');
-      paintTrendSvg(reqPts, t('上下文请求', 'Context'), ctxTag, reqPeak && reqPeak.tokens > 0 ? reqPeak : null, 'calls', t('上下文走势', 'Context Trend'));
+      paintTrendSvg(reqPts, t('上下文请求', 'Context'), ctxTag, reqPeak && reqPeak.tokens > 0 ? reqPeak : null, 'calls', t('上下文走势', 'Context Trend'), {
+        onChanged: () => paintUsage(readings.detail ?? {}),
+      });
 
       const modelEntries = Object.entries(detail.models ?? {}).sort(
         (a, b) => ((b[1].input ?? 0) + (b[1].output ?? 0)) - ((a[1].input ?? 0) + (a[1].output ?? 0)),
@@ -1509,7 +1684,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     }
 
     const kindLabel = active.trend_kind === 'hourly' ? t('小时', 'Hourly') : active.trend_kind === 'weekly' ? t('按周', 'Weekly') : t('按天', 'Daily');
-    paintTrendSvg(active.trend ?? [], kindLabel, rangeLabel, active.peak, 'sessions');
+    paintTrendSvg(active.trend ?? [], kindLabel, rangeLabel, active.peak, 'sessions', null, {
+      onChanged: () => paintUsage(readings.detail ?? {}),
+    });
 
     tokPane.hidden = true;
     modPane.hidden = true;
@@ -1623,15 +1800,19 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     if (!lineMetrics.some(([k]) => k === aLineMetric)) aLineMetric = 'net';
     renderPillSwitch(query('[data-a-line-metrics]'), lineMetrics.map(([k, lbl]) => [k, lbl]), aLineMetric, next => {
       aLineMetric = next;
+      zoomRanges.line = null;
       saveUiState({ aLineMetric });
       render();
     });
     const activeLineOpt = lineMetrics.find(([k]) => k === aLineMetric) ?? lineMetrics[0];
-    const lineSeries = linePts.filter(p => Number.isFinite(p[aLineMetric])).map(p => ({ ...p, val: p[aLineMetric] }));
+    const fullLineSeries = linePts.filter(p => Number.isFinite(p[aLineMetric])).map(p => ({ ...p, val: p[aLineMetric] }));
+    const lineSlice = applyZoomSlice(fullLineSeries, zoomRanges.line);
+    const lineSeries = lineSlice.pts;
     const linePeak = lineSeries.reduce((best, p) => (!best || p.val > best.val ? p : best), null);
     const fmtLine = activeLineOpt[2];
     const lineLastVal = lineSeries.length ? lineSeries[lineSeries.length - 1].val : null;
-    const badgeVal = aLineMetric === 'cost' ? (cumCost > 0 || lineSeries.length ? usd(cumCost) : null) : (lineLastVal !== null ? fmtLine(lineLastVal) : null);
+    const sliceCost = lineSeries.reduce((s, p) => s + (Number.isFinite(p.callCost) ? p.callCost : 0), 0);
+    const badgeVal = aLineMetric === 'cost' ? ((lineSlice.zoomed ? sliceCost : cumCost) > 0 || lineSeries.length ? usd(lineSlice.zoomed ? sliceCost : cumCost) : null) : (lineLastVal !== null ? fmtLine(lineLastVal) : null);
     text('[data-a-line-badge]', lineSeries.length
       ? `${lineSeries.length} ${t('次', 'calls')}${badgeVal !== null ? ` · ${aLineMetric === 'cost' ? t('共 ', '') : ''}${badgeVal}` : ''}`
       : '—');
@@ -1655,6 +1836,19 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         : aLineMetric === 'output' && pt.reasoning > 0
           ? `${pt.label} · ${fmtLine(pt.val)} (${t('含思考', 'Think')} ${compact(pt.reasoning)})`
           : `${pt.label} · ${fmtLine(pt.val)}${pt.model ? ` (${pt.model})` : ''}`,
+      onZoom: (lo, hi) => {
+        zoomRanges.line = { lo: lineSlice.offset + lo, hi: lineSlice.offset + hi };
+        render();
+      },
+      onReset: () => {
+        if (!zoomRanges.line) return;
+        zoomRanges.line = null;
+        render();
+      },
+    });
+    updateResetBtn(query('[data-a-line-reset]'), lineSlice, () => {
+      zoomRanges.line = null;
+      render();
     });
     query('[data-a-line-wrap]').hidden = !lineOk;
     query('[data-a-line-empty]').hidden = lineOk;
@@ -1670,22 +1864,23 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     if (!fitMetrics.some(([k]) => k === aFitMetric)) aFitMetric = 'tps';
     renderPillSwitch(query('[data-a-fit-metrics]'), fitMetrics.map(([k, lbl]) => [k, lbl]), aFitMetric, next => {
       aFitMetric = next;
+      zoomRanges.fit = null;
       saveUiState({ aFitMetric });
       render();
     });
     const activeFitOpt = fitMetrics.find(([k]) => k === aFitMetric) ?? fitMetrics[0];
-    let fitSamples;
+    let fullFitSamples;
     let fitUnitIsTurn = false;
     if (aFitMetric === 'ttft') {
       const perCallTtft = linePts.filter(p => Number.isFinite(p.ttft)).map(p => ({ x: p.x, y: p.ttft, label: p.label }));
       if (perCallTtft.length >= 2) {
-        fitSamples = perCallTtft;
+        fullFitSamples = perCallTtft;
       } else {
         fitUnitIsTurn = true;
         const srcTurns = Array.isArray(detail.ttft_history) && detail.ttft_history.length
           ? detail.ttft_history
           : [...turns].reverse().map((turn, idx) => ({ seq: idx + 1, ttft_ms: turn.ttft_ms })).filter(x => Number.isFinite(x.ttft_ms));
-        fitSamples = srcTurns.filter(x => Number.isFinite(x.ttft_ms)).map((x, idx) => ({
+        fullFitSamples = srcTurns.filter(x => Number.isFinite(x.ttft_ms)).map((x, idx) => ({
           x: idx + 1,
           y: x.ttft_ms,
           label: t(`轮#${x.seq ?? (idx + 1)}`, `T#${x.seq ?? (idx + 1)}`),
@@ -1693,9 +1888,27 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       }
     } else {
       const fitKey = aFitMetric === 'cost' ? 'callCost' : aFitMetric;
-      fitSamples = linePts.filter(p => Number.isFinite(p[fitKey])).map(p => ({ x: p.x, y: p[fitKey], label: p.label }));
+      fullFitSamples = linePts.filter(p => Number.isFinite(p[fitKey])).map(p => ({ x: p.x, y: p[fitKey], label: p.label }));
     }
-    const fitResult = paintFitChart(query('[data-a-fit-svg]'), fitSamples, activeFitOpt[2]);
+    const fitSlice = applyZoomSlice(fullFitSamples, zoomRanges.fit);
+    const fitSamples = fitSlice.pts;
+    const fitResult = paintFitChart(query('[data-a-fit-svg]'), fitSamples, activeFitOpt[2], {
+      tip: query('[data-a-fit-tip]'),
+      onZoom: (lo, hi) => {
+        zoomRanges.fit = { lo: fitSlice.offset + lo, hi: fitSlice.offset + hi };
+        render();
+      },
+      onReset: () => {
+        if (!zoomRanges.fit) return;
+        zoomRanges.fit = null;
+        render();
+      },
+    });
+    const fitZoomed = updateResetBtn(query('[data-a-fit-reset]'), fitSlice, () => {
+      zoomRanges.fit = null;
+      render();
+    });
+    query('[data-a-fit-zoom-row]').hidden = !fitZoomed;
     query('[data-a-fit-wrap]').hidden = !fitResult;
     const fitEmptyEl = query('[data-a-fit-empty]');
     fitEmptyEl.hidden = Boolean(fitResult);
@@ -2041,10 +2254,12 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   query('.session-close').addEventListener('click', () => close(true));
   query('[data-date-from]').addEventListener('change', event => {
     customFrom = event.target.value;
+    zoomRanges.usage = null;
     if (usageScope === 'custom') paintUsage(readings.detail ?? {});
   });
   query('[data-date-to]').addEventListener('change', event => {
     customTo = event.target.value;
+    zoomRanges.usage = null;
     if (usageScope === 'custom') paintUsage(readings.detail ?? {});
   });
 
@@ -2052,6 +2267,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     open, close, isOpen, position,
     update(data, thread) {
       readings = data;
+      if (thread !== lastThread) zoomRanges = { usage: null, line: null, fit: null };
       if (!isOpen()) { lastThread = thread; return; }
       if (thread !== lastThread) panel.querySelectorAll('.session-step-scroll').forEach(el => { el.scrollTop = 0; });
       lastThread = thread;
