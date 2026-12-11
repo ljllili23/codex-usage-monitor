@@ -314,7 +314,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         </section>
         <section class="session-section" data-usage-trend-section hidden>
           <div class="session-section-head">
-            <div class="hero-kpi-lbl"><strong style="font-size:12px;color:inherit">${t('用量趋势', 'Usage Trend')}</strong><span class="session-badge" data-u-trend-tag></span></div>
+            <div class="hero-kpi-lbl"><strong style="font-size:12px;color:inherit" data-u-trend-title>${t('用量趋势', 'Usage Trend')}</strong><span class="session-badge" data-u-trend-tag></span></div>
             <span class="session-note" data-u-trend-meta></span>
           </div>
           <div class="trend-wrap">
@@ -1116,8 +1116,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     return true;
   }
 
-  function paintTrendSvg(pts, kindLabel, tagText, peak, countUnit) {
+  function paintTrendSvg(pts, kindLabel, tagText, peak, countUnit, titleText = null) {
     const section = query('[data-usage-trend-section]');
+    const isSessionCtx = countUnit === 'calls';
     const ok = renderAreaChart({
       svg: query('[data-u-svg]'),
       axis: query('[data-u-axis]'),
@@ -1132,12 +1133,15 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       peak,
       metaText: pts ? t(`${kindLabel} (${pts.length} 点) · 悬停查看详情`, `${kindLabel} (${pts.length} pts) · Hover for details`) : '',
       formatPeak: pk => t(`峰值 ${pk.label} · ${compact(pk.tokens)}`, `Peak ${pk.label} · ${compact(pk.tokens)}`),
-      formatTip: pt => countUnit === 'calls'
-        ? `${pt.label} · ${compact(pt.tokens)}${pt.model ? ` (${pt.model})` : ''}`
+      formatTip: pt => isSessionCtx
+        ? `${pt.label} · ${t('上下文', 'Context')} ${compact(pt.tokens)}${pt.model ? ` (${pt.model})` : ''}`
         : `${pt.label} · ${compact(pt.tokens)} (${t(`${number(pt.sessions)} 会话`, `${number(pt.sessions)}s`)})`,
     });
     section.hidden = !ok;
-    if (ok) text('[data-u-trend-tag]', tagText);
+    if (ok) {
+      text('[data-u-trend-title]', titleText ?? t('用量趋势', 'Usage Trend'));
+      text('[data-u-trend-tag]', tagText);
+    }
   }
 
   function computeTrendFit(pts) {
@@ -1398,12 +1402,16 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
       const reqPts = [...(detail.requests ?? [])].reverse().map((r, idx) => ({
         label: formatTime(r.ts) || `#${idx + 1}`,
-        tokens: (r.input ?? 0) + (r.output ?? 0),
+        tokens: r.input ?? 0,
         model: r.model || '',
         sessions: 1,
       }));
       const reqPeak = reqPts.reduce((best, p) => (!best || p.tokens > best.tokens ? p : best), null);
-      paintTrendSvg(reqPts, t('每次请求', 'Calls'), t('本会话', 'Session'), reqPeak && reqPeak.tokens > 0 ? reqPeak : null, 'calls');
+      const compCount = detail.meta?.compactions ?? 0;
+      const ctxTag = compCount > 0
+        ? t(`本会话 · ${compCount} 次压缩`, `Session · ${compCount} compact`)
+        : t('本会话', 'Session');
+      paintTrendSvg(reqPts, t('上下文请求', 'Context'), ctxTag, reqPeak && reqPeak.tokens > 0 ? reqPeak : null, 'calls', t('上下文走势', 'Context Trend'));
 
       const modelEntries = Object.entries(detail.models ?? {}).sort(
         (a, b) => ((b[1].input ?? 0) + (b[1].output ?? 0)) - ((a[1].input ?? 0) + (a[1].output ?? 0)),

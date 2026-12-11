@@ -359,7 +359,8 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('$0.053', usage_text)
             self.assertIn('Cache Hit Rate', usage_text)
             self.assertIn('New Input', usage_text)
-            self.assertIn('Usage Trend', usage_text)
+            self.assertIn('Context Trend', usage_text)
+            self.assertIn('Session · 2 compact', usage_text)
             self.assertIn('Token Usage', usage_text)
             panel.get_by_role('button', name='Models (1)').click()
             self.assertIn('gpt-5.4', panel.inner_text())
@@ -369,6 +370,7 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertIn('exec_command', panel.inner_text())
 
             panel.get_by_role('button', name='30d').click()
+            self.assertIn('Usage Trend', panel.inner_text())
             self.assertIn('Peak 11/25 · 620.0k', panel.inner_text())
             glider_tf = panel.locator('[data-usage-ranges] .pill-glider').evaluate('el => el.style.transform')
             self.assertIn('translateX(', glider_tf)
