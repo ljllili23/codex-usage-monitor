@@ -222,6 +222,14 @@ class RichMetricsTest(unittest.TestCase):
             self.assertEqual(req['ttft_ms'], 2500)
             self.assertAlmostEqual(req['speed'], 75.0, places=1)
 
+    def test_gpt_6_3_astra_standard_and_long_context_pricing(self):
+        # Standard <= 272k: $8.00 / $0.40 / $40.00 per 1M
+        self.assertAlmostEqual(metrics._estimate_cost('gpt-6.3-astra', 100_000, 80_000, 1_000), 0.232, places=6)
+        # Long-context > 272k: $16.00 / $0.80 / $60.00 per 1M
+        self.assertAlmostEqual(metrics._estimate_cost('gpt-6.3-astra', 300_000, 250_000, 1_000), 1.06, places=6)
+        # gpt-6.2-sol long-context > 272k: $4.00 / $0.20 / $15.00 per 1M
+        self.assertAlmostEqual(metrics._estimate_cost('gpt-6.2-sol', 300_000, 250_000, 1_000), 0.265, places=6)
+
 
 class RichDetailsUiTest(unittest.TestCase):
     def test_renders_enriched_tabs_and_history(self):

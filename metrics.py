@@ -14,6 +14,7 @@ _UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12
 _HISTORY_LIMIT = 30
 # Official OpenAI API pricing per 1M tokens: (input, cached_input, output)
 _MODEL_PRICING = (
+    ("gpt-6.3-astra", (8.00, 0.40, 40.00)),
     ("gpt-6.2-astra", (8.00, 0.40, 40.00)),
     ("gpt-6-astra", (10.00, 1.00, 50.00)),
     ("gpt-5.6-astra", (8.00, 0.40, 40.00)),
@@ -35,14 +36,22 @@ _MODEL_PRICING = (
 )
 
 
+_LONG_CONTEXT_272K = {
+    "gpt-6.3-astra": (16.00, 0.80, 60.00),
+    "gpt-6.2-astra": (16.00, 0.80, 60.00),
+    "gpt-6.2-sol": (4.00, 0.20, 15.00),
+    "gpt-5.4": (5.00, 0.50, 22.50),
+}
+
+
 def _lookup_pricing(model_name, input_tokens=0):
     if not isinstance(model_name, str) or not model_name:
         return None
     norm = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model_name.strip().lower())
     for prefix, rates in _MODEL_PRICING:
         if norm == prefix or norm.startswith(prefix + "-"):
-            if prefix == "gpt-5.4" and isinstance(input_tokens, (int, float)) and input_tokens > 272_000:
-                return (5.00, 0.50, 22.50)
+            if prefix in _LONG_CONTEXT_272K and isinstance(input_tokens, (int, float)) and input_tokens > 272_000:
+                return _LONG_CONTEXT_272K[prefix]
             return rates
     return None
 
