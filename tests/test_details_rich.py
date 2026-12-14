@@ -566,3 +566,37 @@ class RichDetailsUiTest(unittest.TestCase):
             self.assertTrue(panel.locator('[data-a-fit-reset]').is_hidden())
             self.assertIn('10 pts', panel.locator('[data-a-fit-badge]').inner_text())
             browser.close()
+
+    def test_docks_in_nested_ms_auto_on_the_right(self):
+        thread = '33333333-3333-3333-3333-333333333333'
+        html = f"""<!doctype html><meta charset="utf-8">
+        <style>
+          [data-app-shell-main-titlebar] {{ display:flex; align-items:center; width:900px; height:42px }}
+          .flex-1 {{ flex:1 1 0%; min-width:0 }}
+          .toolbar {{ display:flex; align-items:center; width:100%; justify-content:space-between }}
+          .ms-auto {{ margin-inline-start:auto; display:flex; align-items:center; gap:6px }}
+        </style>
+        <div data-app-shell-main-titlebar="true"></div>
+        <nav><div data-app-action-sidebar-thread-id="local:{thread}" data-app-action-sidebar-thread-active="true">Chat</div></nav>
+        <div style="width:700px;height:80px"><div data-above-composer-conversation-id="local:{thread}"></div></div>"""
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={'width': 980, 'height': 600})
+            page.set_content(html)
+            # Mount before React portal renders nested toolbar, then insert toolbar dynamically.
+            page.evaluate(monitor.build_widget('en-US'))
+            page.evaluate("""() => {
+              const tb = document.querySelector('[data-app-shell-main-titlebar]');
+              const wrap = document.createElement('div');
+              wrap.className = 'flex-1';
+              wrap.innerHTML = '<div data-app-shell-focus-area="main"><div class="toolbar"><button id="title-btn" type="button">Long chat title</button><div class="ms-auto"><button id="share-btn" type="button">Share</button></div></div></div>';
+              tb.appendChild(wrap);
+            }""")
+            host = page.locator('[data-codex-titlebar-metrics]')
+            page.wait_for_function("() => document.querySelector('.ms-auto > [data-codex-titlebar-metrics]') !== null")
+            host_box = host.bounding_box()
+            title_box = page.locator('#title-btn').bounding_box()
+            share_box = page.locator('#share-btn').bounding_box()
+            self.assertGreater(host_box['x'], title_box['x'] + title_box['width'])
+            self.assertLess(host_box['x'] + host_box['width'], share_box['x'])
+            browser.close()

@@ -2,7 +2,7 @@
   'use strict';
 
   const key = Symbol.for('local.codex.titlebar.metrics.v1');
-  const version = 26;
+  const version = 27;
   const previous = window[key];
   if (previous?.version === version) return previous.status();
 
@@ -354,11 +354,14 @@
       else host.remove();
     }
     if (titlebar) {
-      const actions = titlebar.querySelector(':scope > .ms-auto');
-      const anchor = actions ?? titlebar;
-      if (host.parentElement !== anchor) {
-        if (actions) actions.prepend(host);
-        else anchor.append(host);
+      const actions = titlebar.querySelector(':scope > .ms-auto')
+        ?? Array.from(titlebar.querySelectorAll('.ms-auto')).find(visible)
+        ?? null;
+      host.style.marginInlineStart = actions ? '' : 'auto';
+      if (actions) {
+        if (host.parentElement !== actions) actions.prepend(host);
+      } else if (host.parentElement !== titlebar || host.nextElementSibling) {
+        titlebar.append(host);
       }
     }
     const next = titlebar ? selectedThread() : null;
