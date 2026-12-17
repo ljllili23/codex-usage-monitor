@@ -1,6 +1,6 @@
 """Read a small set of metrics from a specific Codex rollout, without modifying it."""
 import copy
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import json
 import math
 import os
@@ -33,7 +33,17 @@ _MODEL_PRICING = (
     ("gpt-5-mini", (0.25, 0.025, 2.00)),
     ("gpt-5.1", (1.25, 0.125, 10.00)),
     ("gpt-5", (1.25, 0.125, 10.00)),
+    ("deepseek-v4-pro", (1.32, 0.044, 3.96)),
+    ("deepseek-flash", (0.30, 0.006, 1.20)),
+    ("deepseek-chat", (0.30, 0.006, 1.20)),
 )
+
+# DeepSeek Off-Peak (50% off Peak): all times outside Mon-Fri 01:00-04:00 & 06:00-10:00 UTC.
+_DEEPSEEK_OFFPEAK = {
+    "deepseek-v4-pro": (0.66, 0.022, 1.98),
+    "deepseek-flash": (0.15, 0.003, 0.60),
+    "deepseek-chat": (0.15, 0.003, 0.60),
+}
 
 
 _LONG_CONTEXT_272K = {
@@ -44,7 +54,20 @@ _LONG_CONTEXT_272K = {
 }
 
 
-def _lookup_pricing(model_name, input_tokens=0):
+def _is_deepseek_peak(ts):
+    if not _number(ts):
+        return True
+    try:
+        dt = datetime.fromtimestamp(ts, tz=timezone.utc)
+    except (ValueError, OverflowError, OSError):
+        return True
+    if dt.weekday() >= 5:
+        return False
+    mins = dt.hour * 60 + dt.minute
+    return (60 <= mins < 240) or (360 <= mins < 600)
+
+
+def _lookup_pricing(model_name, input_tokens=0, ts=None):
     if not isinstance(model_name, str) or not model_name:
         return None
     norm = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model_name.strip().lower())
@@ -52,14 +75,16 @@ def _lookup_pricing(model_name, input_tokens=0):
         if norm == prefix or norm.startswith(prefix + "-"):
             if prefix in _LONG_CONTEXT_272K and isinstance(input_tokens, (int, float)) and input_tokens > 272_000:
                 return _LONG_CONTEXT_272K[prefix]
+            if prefix in _DEEPSEEK_OFFPEAK and not _is_deepseek_peak(ts):
+                return _DEEPSEEK_OFFPEAK[prefix]
             return rates
     return None
 
 
-def _estimate_cost(model_name, inp, cached, out):
+def _estimate_cost(model_name, inp, cached, out, ts=None):
     if not _number(inp) or inp < 0:
         return None
-    rates = _lookup_pricing(model_name, inp)
+    rates = _lookup_pricing(model_name, inp, ts=ts)
     if rates is None:
         return None
     cached_n = min(inp, max(0, cached)) if _number(cached) else 0
@@ -518,7 +543,8 @@ class SessionMetrics:
                         (state["rejected"] or stat.st_size == state["offset"]))):
                 state = {"identity": identity, "offset": 0, "pending": b"", "verified": False,
                          "rejected": False, "metrics": self._empty(), "mtime": stat.st_mtime_ns,
-                         "speed_tokens": 0, "speed_duration": 0, "turn_start": None,
+                         "speed_tokens": 0, "speed_duration": 0, "req_speed_tokens": 0,
+                         "req_speed_duration": 0, "has_native_ttft": False, "turn_start": None,
                          "req_anchor_ts": None, "req_first_gen_ms": None, "req_last_gen_ms": None}
                 self._cache.pop(key, None)
                 self._cache[key] = state
@@ -607,14 +633,29 @@ class SessionMetrics:
                              if _number(anchor) and _number(first_gen) and 0 <= first_gen - anchor * 1000.0 < 120_000
                              else None)
                 out_tok = usage.get("output")
-                call_speed = (round(out_tok * 1000.0 / (last_gen - first_gen), 1)
-                              if _number(first_gen) and _number(last_gen) and last_gen - first_gen >= 250 and _number(out_tok) and out_tok > 0
+                gen_dur = (last_gen - first_gen
+                           if _number(first_gen) and _number(last_gen) and last_gen - first_gen >= 250
+                           else None)
+                call_speed = (round(out_tok * 1000.0 / gen_dur, 1)
+                              if gen_dur is not None and _number(out_tok) and out_tok > 0
                               else None)
                 if _number(timestamp):
                     state["req_anchor_ts"] = timestamp
                 state["req_first_gen_ms"] = None
                 state["req_last_gen_ms"] = None
-                call_cost = _estimate_cost(model_name, usage.get("input"), usage.get("cached"), out_tok)
+                if call_ttft is not None and not state["has_native_ttft"]:
+                    metrics["ttft_ms"] = call_ttft
+                if call_speed is not None:
+                    state["req_speed_tokens"] += out_tok
+                    state["req_speed_duration"] += gen_dur
+                    if detail["speed_samples"] == 0:
+                        raw_speed = out_tok * 1000.0 / gen_dur
+                        metrics["speed"] = raw_speed
+                        detail["avg_speed"] = state["req_speed_tokens"] * 1000.0 / state["req_speed_duration"]
+                        history = metrics["speed_history"]
+                        history.append(raw_speed)
+                        del history[:-_HISTORY_LIMIT]
+                call_cost = _estimate_cost(model_name, usage.get("input"), usage.get("cached"), out_tok, ts=timestamp)
                 detail["requests"].insert(0, {
                     "seq": detail["request_count"],
                     "ts": timestamp,
@@ -713,6 +754,7 @@ class SessionMetrics:
                 return
             value = payload.get("time_to_first_token_ms")
             if _number(value) and value >= 0:
+                state["has_native_ttft"] = True
                 metrics["ttft_ms"] = value
         elif event == "item_completed":
             item = payload.get("item")

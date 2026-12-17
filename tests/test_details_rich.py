@@ -1,4 +1,5 @@
 from contextlib import closing
+from datetime import datetime, timezone
 import json
 import sqlite3
 import tempfile
@@ -229,6 +230,43 @@ class RichMetricsTest(unittest.TestCase):
         self.assertAlmostEqual(metrics._estimate_cost('gpt-6.3-astra', 300_000, 250_000, 1_000), 1.06, places=6)
         # gpt-6.2-sol long-context > 272k: $4.00 / $0.20 / $15.00 per 1M
         self.assertAlmostEqual(metrics._estimate_cost('gpt-6.2-sol', 300_000, 250_000, 1_000), 0.265, places=6)
+
+    def test_third_party_deepseek_fallback_speed_ttft_and_pricing(self):
+        # Peak: Friday 2026-12-11 08:00:00Z -> $0.30 / $0.006 / $1.20
+        peak_ts = datetime(2026, 12, 11, 8, 0, 0, tzinfo=timezone.utc).timestamp()
+        # Off-peak: Friday 2026-12-11 12:00:00Z -> $0.15 / $0.003 / $0.60
+        offpeak_ts = datetime(2026, 12, 11, 12, 0, 0, tzinfo=timezone.utc).timestamp()
+        self.assertAlmostEqual(metrics._estimate_cost('deepseek-flash', 100_000, 90_000, 1_000, ts=peak_ts), 0.00474, places=6)
+        self.assertAlmostEqual(metrics._estimate_cost('deepseek-flash', 100_000, 90_000, 1_000, ts=offpeak_ts), 0.00237, places=6)
+        self.assertAlmostEqual(metrics._estimate_cost('deepseek-v4-pro', 100_000, 90_000, 1_000, ts=offpeak_ts), 0.01056, places=6)
+
+        tid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            sdir = home / 'sessions' / '2026' / '12' / '17'
+            sdir.mkdir(parents=True)
+            rollout = sdir / f'rollout-2026-12-17T16-52-49-{tid}.jsonl'
+            t0 = int(datetime(2026, 12, 17, 9, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+            events = [
+                {'timestamp': '2026-12-17T09:00:00.000Z', 'type': 'session_meta', 'payload': {'id': tid}},
+                {'timestamp': '2026-12-17T09:00:00.000Z', 'type': 'event_msg', 'payload': {'type': 'task_started'}},
+                {
+                    'timestamp': '2026-12-17T09:00:04.000Z', 'type': 'event_msg',
+                    'payload': {'type': 'item_completed', 'started_at_ms': t0 + 1500, 'completed_at_ms': t0 + 3500, 'item': {'type': 'Reasoning'}},
+                },
+                {
+                    'timestamp': '2026-12-17T09:00:04.050Z', 'type': 'token_usage_record',
+                    'payload': {'model': 'deepseek-flash', 'usage': {'input_tokens': 100000, 'cached_input_tokens': 90000, 'output_tokens': 400}},
+                },
+            ]
+            rollout.write_text('\n'.join(json.dumps(e) for e in events) + '\n', encoding='utf-8')
+            res = metrics.SessionMetrics(home).read(tid)
+            self.assertAlmostEqual(res['speed'], 200.0, places=1)
+            self.assertEqual(res['speed_history'], [200.0])
+            self.assertEqual(res['ttft_ms'], 1500)
+            self.assertAlmostEqual(res['detail']['avg_speed'], 200.0, places=1)
+            # 2026-12-17 is Thursday, 09:00 UTC is Peak: 10k*0.30 + 90k*0.006 + 400*1.20 = 0.00402
+            self.assertAlmostEqual(res['detail']['cost'], 0.00402, places=6)
 
 
 class RichDetailsUiTest(unittest.TestCase):
