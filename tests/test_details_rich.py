@@ -265,8 +265,39 @@ class RichMetricsTest(unittest.TestCase):
             self.assertEqual(res['speed_history'], [200.0])
             self.assertEqual(res['ttft_ms'], 1500)
             self.assertAlmostEqual(res['detail']['avg_speed'], 200.0, places=1)
-            # 2026-12-17 is Thursday, 09:00 UTC is Peak: 10k*0.30 + 90k*0.006 + 400*1.20 = 0.00402
+            # 2026-12-17 is Thursday, 09:00 UTC is Peak:
+            # USD: 10k*0.30 + 90k*0.006 + 400*1.20 = 0.00402
+            # CNY: 10k*2.00 + 90k*0.04 + 400*8.00 = 0.0268
             self.assertAlmostEqual(res['detail']['cost'], 0.00402, places=6)
+            self.assertAlmostEqual(res['detail']['cost_cny'], 0.0268, places=6)
+            self.assertAlmostEqual(res['detail']['requests'][0]['cost_cny'], 0.0268, places=6)
+            # Off-peak CNY check: 10k*1.00 + 90k*0.02 + 1000*4.00 = 0.0158
+            self.assertAlmostEqual(metrics._estimate_costs('deepseek-flash', 100_000, 90_000, 1_000, ts=offpeak_ts)[1], 0.0158, places=6)
+            # Official vs external SQLite channel isolation check
+            db_path = home / 'state_5.sqlite'
+            with closing(sqlite3.connect(db_path)) as conn:
+                conn.execute("""CREATE TABLE threads (
+                    id TEXT PRIMARY KEY, rollout_path TEXT, created_at INTEGER, updated_at INTEGER,
+                    source TEXT, model_provider TEXT, cwd TEXT, title TEXT, sandbox_policy TEXT,
+                    approval_mode TEXT, tokens_used INTEGER DEFAULT 0, model TEXT,
+                    git_branch TEXT, reasoning_effort TEXT
+                )""")
+                conn.execute("""CREATE TABLE thread_spawn_edges (
+                    parent_thread_id TEXT, child_thread_id TEXT, status TEXT
+                )""")
+                now_s = int(datetime(2026, 12, 17, 9, 0, 0, tzinfo=timezone.utc).timestamp())
+                conn.execute("INSERT INTO threads VALUES (?, ?, ?, ?, 'chatgpt', 'deepseek', '/repo', 'DeepSeek chat', 'read-only', 'never', 100400, 'deepseek-flash', 'main', 'max')",
+                             (tid, str(rollout), now_s - 60, now_s, ))
+                conn.execute("INSERT INTO threads VALUES (?, ?, ?, ?, 'chatgpt', 'openai', '/repo', 'GPT chat', 'read-only', 'never', 500000, 'gpt-6.2-sol', 'main', 'high')",
+                             ('bbbbbbbb-cccc-dddd-eeee-ffffffffffff', '', now_s - 120, now_s - 30))
+                conn.commit()
+            with_hist = metrics.SessionMetrics(home).read(tid)
+            self.assertEqual(with_hist['detail']['meta']['provider'], 'deepseek')
+            channels = with_hist['detail']['history']['channels']
+            self.assertEqual(channels['official']['all']['sessions'], 1)
+            self.assertEqual(channels['official']['all']['tokens'], 500000)
+            self.assertEqual(channels['external']['all']['sessions'], 1)
+            self.assertEqual(channels['external']['all']['tokens'], 100400)
 
 
 class RichDetailsUiTest(unittest.TestCase):
@@ -637,4 +668,60 @@ class RichDetailsUiTest(unittest.TestCase):
             share_box = page.locator('#share-btn').bounding_box()
             self.assertGreater(host_box['x'], title_box['x'] + title_box['width'])
             self.assertLess(host_box['x'] + host_box['width'], share_box['x'])
+            browser.close()
+
+    def test_deepseek_auto_rmb_currency_and_channel_isolation(self):
+        thread = '44444444-4444-4444-4444-444444444444'
+        html = f"""<!doctype html><meta charset="utf-8">
+        <header data-app-shell-main-titlebar><div class="ms-auto"></div></header>
+        <nav><div data-app-action-sidebar-thread-id="local:{thread}" data-app-action-sidebar-thread-active="true">A</div></nav>
+        <div data-above-composer-conversation-id="local:{thread}"></div>"""
+        payload = {
+            'speed': 280.0, 'ttft_ms': 4200, 'context_percent': 30.0, 'speed_history': [280.0],
+            'detail': {
+                'meta': {'model': 'deepseek-flash', 'provider': 'deepseek', 'cwd': '/repo', 'compactions': 0},
+                'context': {'input': 100000, 'cached': 95000, 'window': 996147},
+                'latest': {'input': 100000, 'cached': 95000, 'output': 500, 'reasoning': 200},
+                'totals': {'input': 100000, 'cached': 95000, 'output': 500, 'reasoning': 200},
+                'cost': 0.015, 'cost_cny': 0.102,
+                'avg_speed': 280.0, 'request_count': 1,
+                'requests': [{'seq': 1, 'ts': 1700000000, 'model': 'deepseek-flash', 'speed': 280.0, 'duration_ms': 5000, 'cost': 0.015, 'cost_cny': 0.102, 'input': 100000, 'cached': 95000, 'output': 500, 'reasoning': 200}],
+                'models': {'deepseek-flash': {'requests': 1, 'input': 100000, 'cached': 95000, 'output': 500, 'reasoning': 200, 'cost': 0.015, 'cost_cny': 0.102}},
+                'history': {
+                    'all': {'sessions': 11, 'tokens': 1100000, 'start_ts': 1700000000, 'end_ts': 1700005000, 'trend_kind': 'daily', 'trend': [], 'peak': None, 'breakdown': {'input': 1000000, 'cached': 900000, 'output': 10000, 'cost': 99.0, 'cost_cny': 660.0, 'coverage': 1.0}, 'top_models': [], 'top_projects': [], 'top_sessions': []},
+                    'daily': [], 'top_models': [], 'top_projects': [],
+                    'channels': {
+                        'official': {'all': {'sessions': 10, 'tokens': 1000000, 'start_ts': 1700000000, 'end_ts': 1700005000, 'trend_kind': 'daily', 'trend': [], 'peak': None, 'breakdown': {'input': 900000, 'cached': 800000, 'output': 9000, 'cost': 98.5, 'cost_cny': 657.0, 'coverage': 1.0}, 'top_models': [{'name': 'gpt-6.2-sol', 'sessions': 10, 'tokens': 1000000, 'cost': 98.5, 'cost_cny': 657.0}], 'top_projects': [], 'top_sessions': []}, 'daily': [], 'top_models': [], 'top_projects': []},
+                        'external': {'all': {'sessions': 1, 'tokens': 100000, 'start_ts': 1700000000, 'end_ts': 1700005000, 'trend_kind': 'daily', 'trend': [], 'peak': None, 'breakdown': {'input': 100000, 'cached': 95000, 'output': 500, 'cost': 0.5, 'cost_cny': 3.25, 'coverage': 1.0}, 'top_models': [{'name': 'deepseek-flash', 'sessions': 1, 'tokens': 100000, 'cost': 0.5, 'cost_cny': 3.25}], 'top_projects': [], 'top_sessions': []}, 'daily': [], 'top_models': [], 'top_projects': []},
+                    },
+                },
+            },
+        }
+        with sync_playwright() as p:
+            browser = p.chromium.launch()
+            page = browser.new_page(viewport={'width': 980, 'height': 820})
+            page.set_content(html)
+            st = page.evaluate(monitor.build_widget('en-US'))
+            page.evaluate(f"args => {monitor.CONTROLLER}.update(...args)", [thread, st['revision'], payload])
+            page.locator('[data-metric="speed"]').click()
+            panel = page.locator('#ct-session-detail')
+            self.assertEqual(panel.locator('[data-currency-toggle]').inner_text(), '¥ RMB')
+            self.assertEqual(panel.locator('[data-stat="cost"]').inner_text(), '¥0.102')
+
+            panel.get_by_role('tab', name='Usage').click()
+            panel.get_by_role('button', name='All').first.click()
+            # Automatically isolated to 3rd-Party channel + ¥ RMB (never mixed with OpenAI $98.50)
+            self.assertEqual(panel.locator('[data-u-mid]').inner_text(), '¥3.25')
+            self.assertIn('deepseek-flash', panel.inner_text())
+            self.assertNotIn('gpt-6.2-sol', panel.inner_text())
+
+            # Switch to Official channel -> automatically shows OpenAI in USD
+            panel.locator('[data-usage-channels]').get_by_role('button', name='Official').click()
+            self.assertEqual(panel.locator('[data-u-mid]').inner_text(), '$98.50')
+            self.assertIn('gpt-6.2-sol', panel.inner_text())
+
+            # Header currency toggle flips Official to CNY and back to USD
+            panel.locator('[data-currency-toggle]').click()
+            self.assertEqual(panel.locator('[data-currency-toggle]').inner_text(), '¥ RMB')
+            self.assertEqual(panel.locator('[data-u-mid]').inner_text(), '¥657.00')
             browser.close()

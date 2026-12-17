@@ -45,6 +45,41 @@ _DEEPSEEK_OFFPEAK = {
     "deepseek-chat": (0.15, 0.003, 0.60),
 }
 
+# Official DeepSeek API pricing in CNY (RMB) per 1M tokens: (input, cached_input, output)
+_DEEPSEEK_CNY_PEAK = {
+    "deepseek-v4-pro": (9.00, 0.30, 27.00),
+    "deepseek-flash": (2.00, 0.04, 8.00),
+    "deepseek-chat": (2.00, 0.04, 8.00),
+}
+
+_DEEPSEEK_CNY_OFFPEAK = {
+    "deepseek-v4-pro": (4.50, 0.15, 13.50),
+    "deepseek-flash": (1.00, 0.02, 4.00),
+    "deepseek-chat": (1.00, 0.02, 4.00),
+}
+
+_DEFAULT_USD_TO_CNY = 6.7118
+_FX_CACHE = {"at": 0.0, "rate": _DEFAULT_USD_TO_CNY}
+
+
+def _usd_to_cny():
+    now = time.monotonic()
+    if now - _FX_CACHE["at"] < 3600.0 and _FX_CACHE["at"] > 0:
+        return _FX_CACHE["rate"]
+    rate = _DEFAULT_USD_TO_CNY
+    fx_path = Path.home() / ".gemini" / "antigravity" / "sidecar_data" / "usage-monitor" / "panel" / "data" / "fx_rates_cache.json"
+    try:
+        if fx_path.is_file():
+            data = json.loads(fx_path.read_text(encoding="utf-8", errors="ignore"))
+            val = data.get("rates", {}).get("CNY") if isinstance(data, dict) else None
+            if _number(val) and 1.0 < val < 20.0:
+                rate = float(val)
+    except (OSError, ValueError):
+        pass
+    _FX_CACHE["at"] = now
+    _FX_CACHE["rate"] = rate
+    return rate
+
 
 _LONG_CONTEXT_272K = {
     "gpt-6.3-astra": (16.00, 0.80, 60.00),
@@ -81,17 +116,32 @@ def _lookup_pricing(model_name, input_tokens=0, ts=None):
     return None
 
 
-def _estimate_cost(model_name, inp, cached, out, ts=None):
-    if not _number(inp) or inp < 0:
-        return None
-    rates = _lookup_pricing(model_name, inp, ts=ts)
-    if rates is None:
+def _calc_rate_cost(rates, inp, cached, out):
+    if rates is None or not _number(inp) or inp < 0:
         return None
     cached_n = min(inp, max(0, cached)) if _number(cached) else 0
     uncached_n = max(0, inp - cached_n)
     out_n = out if _number(out) and out >= 0 else 0
     r_in, r_cached, r_out = rates
     return round((uncached_n * r_in + cached_n * r_cached + out_n * r_out) / 1_000_000.0, 6)
+
+
+def _estimate_costs(model_name, inp, cached, out, ts=None):
+    usd = _calc_rate_cost(_lookup_pricing(model_name, inp, ts=ts), inp, cached, out)
+    if usd is None:
+        return None, None
+    norm = re.sub(r"-\d{4}-\d{2}-\d{2}$", "", model_name.strip().lower())
+    cny_rates = None
+    for prefix in _DEEPSEEK_CNY_PEAK:
+        if norm == prefix or norm.startswith(prefix + "-"):
+            cny_rates = _DEEPSEEK_CNY_PEAK[prefix] if _is_deepseek_peak(ts) else _DEEPSEEK_CNY_OFFPEAK[prefix]
+            break
+    cny = _calc_rate_cost(cny_rates, inp, cached, out) if cny_rates else round(usd * _usd_to_cny(), 6)
+    return usd, cny
+
+
+def _estimate_cost(model_name, inp, cached, out, ts=None):
+    return _estimate_costs(model_name, inp, cached, out, ts=ts)[0]
 
 
 def _timestamp(value):
@@ -151,9 +201,9 @@ class SessionMetrics:
         return {"speed": None, "ttft_ms": None, "context_percent": None, "speed_history": [],
                 "detail": {"avg_speed": None, "speed_samples": 0, "context": None,
                            "latest": None, "totals": None, "rate_limits": None,
-                           "meta": {"model": None, "effort": None, "cwd": None,
+                           "meta": {"model": None, "effort": None, "cwd": None, "provider": None,
                                     "sandbox": None, "approval": None, "git_branch": None, "compactions": 0},
-                           "cost": None, "request_count": 0, "requests": [], "models": {}, "tools": {}, "step_kinds": {},
+                           "cost": None, "cost_cny": None, "request_count": 0, "requests": [], "models": {}, "tools": {}, "step_kinds": {},
                            "subagents": {"count": 0, "tokens_used": 0, "items": []},
                            "history": None,
                            "steps": [], "step_count": 0, "turn_count": 0, "turns": [], "ttft_history": []}}
@@ -220,13 +270,15 @@ class SessionMetrics:
         thread_entry = self._thread_db_cache.get(thread_id)
         if thread_entry is None or now - thread_entry["at"] >= 5.0:
             git_branch = None
+            provider = None
             subagents = {"count": 0, "tokens_used": 0, "items": []}
             try:
                 with closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=0.3)) as conn:
-                    row = conn.execute("SELECT git_branch, model, reasoning_effort, cwd FROM threads WHERE id = ?",
+                    row = conn.execute("SELECT git_branch, model, reasoning_effort, cwd, model_provider FROM threads WHERE id = ?",
                                        (thread_id,)).fetchone()
                     if row:
                         git_branch = row[0] or None
+                        provider = row[4] or None
                         if not meta["model"] and row[1]:
                             meta["model"] = row[1]
                         if not meta["effort"] and row[2]:
@@ -251,12 +303,14 @@ class SessionMetrics:
                         subagents = {"count": len(edges), "tokens_used": total_tokens, "items": items}
             except sqlite3.Error:
                 pass
-            thread_entry = {"at": now, "git_branch": git_branch, "subagents": subagents}
+            thread_entry = {"at": now, "git_branch": git_branch, "provider": provider, "subagents": subagents}
             if len(self._thread_db_cache) > 64:
                 self._thread_db_cache.pop(next(iter(self._thread_db_cache)))
             self._thread_db_cache[thread_id] = thread_entry
         if thread_entry["git_branch"]:
             meta["git_branch"] = thread_entry["git_branch"]
+        if thread_entry.get("provider") and not meta["provider"]:
+            meta["provider"] = thread_entry["provider"]
         detail["subagents"] = copy.deepcopy(thread_entry["subagents"])
 
         if self._history_cache is None or now - self._history_cache["at"] >= 30.0:
@@ -264,7 +318,7 @@ class SessionMetrics:
             try:
                 with closing(sqlite3.connect(f"{db_path.resolve().as_uri()}?mode=ro", uri=True, timeout=0.3)) as conn:
                     rows = conn.execute(
-                        "SELECT id, title, model, cwd, tokens_used, updated_at, rollout_path FROM threads"
+                        "SELECT id, title, model, cwd, tokens_used, updated_at, rollout_path, model_provider FROM threads"
                     ).fetchall()
                 now_epoch = time.time()
                 local_now = datetime.fromtimestamp(now_epoch)
@@ -284,7 +338,7 @@ class SessionMetrics:
                 model_ratios = {}
                 global_ratios = [0, 0, 0, 0]
                 min_ts = None
-                for tid, title, model, cwd, tok, upd, rp in rows:
+                for tid, title, model, cwd, tok, upd, rp, mp in rows:
                     tok_i = tok if isinstance(tok, int) and tok > 0 else 0
                     upd_i = upd if isinstance(upd, int) and upd > 0 else 0
                     if upd_i and (min_ts is None or upd_i < min_ts):
@@ -292,6 +346,7 @@ class SessionMetrics:
                     tid_s = tid or ""
                     mod_s = (model or "").strip() or "unknown"
                     rp_s = rp or ""
+                    prov_s = (mp or "").strip().lower() or "openai"
                     parsed_rows.append((
                         tid_s,
                         (title or "").strip(),
@@ -300,6 +355,7 @@ class SessionMetrics:
                         tok_i,
                         upd_i,
                         rp_s,
+                        prov_s,
                     ))
                     if rp_s and tok_i > 0:
                         tu = self._read_rollout_tail(rp_s)
@@ -317,12 +373,13 @@ class SessionMetrics:
                                 global_ratios[2] += tu["cached"]
                                 global_ratios[3] += tu["output"]
 
-                def _row_usage_and_cost(tid_s, mod_s, tok_i):
+                def _row_usage_and_cost(tid_s, mod_s, tok_i, upd_i=None):
                     tu = rollout_by_tid.get(tid_s)
                     if tu:
-                        return tu, _estimate_cost(mod_s, tu["input"], tu["cached"], tu["output"])
+                        u, c = _estimate_costs(mod_s, tu["input"], tu["cached"], tu["output"], ts=upd_i)
+                        return tu, u, c
                     if tok_i <= 0:
-                        return None, None
+                        return None, None, None
                     mr = model_ratios.get(mod_s)
                     ref = mr if mr and mr[0] >= 10_000 else global_ratios
                     if ref[0] > 0:
@@ -334,162 +391,197 @@ class SessionMetrics:
                     est_in = round(tok_i * in_share)
                     est_ca = round(est_in * cache_of_in)
                     est_out = round(tok_i * out_share)
-                    return None, _estimate_cost(mod_s, est_in, est_ca, est_out)
+                    u, c = _estimate_costs(mod_s, est_in, est_ca, est_out, ts=upd_i)
+                    return None, u, c
 
-                def _build_bucket(cutoff, mode):
-                    filtered = [r for r in parsed_rows if r[5] >= cutoff] if cutoff > 0 else list(parsed_rows)
-                    tot_sessions = len(filtered)
-                    tot_tokens = sum(r[4] for r in filtered)
-                    start_bound = cutoff if cutoff > 0 else (min_ts or today_start)
-                    end_bound = int(now_epoch)
+                def _build_channel_history(channel_rows):
+                    if not channel_rows:
+                        return None
+                    ch_min_ts = min((r[5] for r in channel_rows if r[5] > 0), default=None)
 
-                    m_agg = {}
-                    p_agg = {}
-                    s_list = []
-                    u_in = u_cached = u_out = u_reason = u_cov = 0
-                    u_cost = 0.0
-                    has_cost = False
-                    t_map = {}
+                    def _build_bucket(cutoff, mode):
+                        filtered = [r for r in channel_rows if r[5] >= cutoff] if cutoff > 0 else list(channel_rows)
+                        tot_sessions = len(filtered)
+                        tot_tokens = sum(r[4] for r in filtered)
+                        start_bound = cutoff if cutoff > 0 else (ch_min_ts or today_start)
+                        end_bound = int(now_epoch)
 
-                    effective_mode = mode
-                    if effective_mode == "auto":
-                        span_days = max(1, (end_bound - start_bound) // 86400 + 1)
-                        effective_mode = "daily" if span_days <= 45 else "weekly"
+                        m_agg = {}
+                        p_agg = {}
+                        s_list = []
+                        u_in = u_cached = u_out = u_reason = u_cov = 0
+                        u_cost = u_cost_cny = 0.0
+                        has_cost = False
+                        t_map = {}
 
-                    for tid, title, model, cwd, tok, upd, rp in filtered:
-                        mb = m_agg.setdefault(model, {"name": model, "sessions": 0, "tokens": 0, "cost": None})
+                        effective_mode = mode
+                        if effective_mode == "auto":
+                            span_days = max(1, (end_bound - start_bound) // 86400 + 1)
+                            effective_mode = "daily" if span_days <= 45 else "weekly"
+
+                        for tid, title, model, cwd, tok, upd, rp, _prov in filtered:
+                            mb = m_agg.setdefault(model, {"name": model, "sessions": 0, "tokens": 0, "cost": None, "cost_cny": None})
+                            mb["sessions"] += 1
+                            mb["tokens"] += tok
+                            pb = None
+                            if cwd:
+                                pb = p_agg.setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0, "cost": None, "cost_cny": None})
+                                pb["sessions"] += 1
+                                pb["tokens"] += tok
+                            sess_entry = {"id": tid, "title": (title or model)[:64], "model": model, "tokens": tok, "cost": None, "cost_cny": None, "updated_at": upd}
+                            if tok > 0:
+                                s_list.append(sess_entry)
+                                tu, scost, scost_cny = _row_usage_and_cost(tid, model, tok, upd)
+                                if tu:
+                                    u_in += tu["input"]
+                                    u_cached += tu["cached"]
+                                    u_out += tu["output"]
+                                    u_reason += tu["reasoning"]
+                                    u_cov += tok
+                                if scost is not None:
+                                    u_cost += scost
+                                    u_cost_cny += scost_cny or 0.0
+                                    has_cost = True
+                                    sess_entry["cost"] = round(scost, 4)
+                                    sess_entry["cost_cny"] = round(scost_cny, 4) if scost_cny is not None else None
+                                    mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
+                                    if scost_cny is not None:
+                                        mb["cost_cny"] = round((mb["cost_cny"] or 0.0) + scost_cny, 4)
+                                    if pb is not None:
+                                        pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
+                                        if scost_cny is not None:
+                                            pb["cost_cny"] = round((pb["cost_cny"] or 0.0) + scost_cny, 4)
+
+                            if upd > 0:
+                                dt = datetime.fromtimestamp(upd)
+                                if effective_mode == "hourly":
+                                    key = dt.replace(minute=0, second=0, microsecond=0)
+                                elif effective_mode == "weekly":
+                                    key = dt.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=dt.weekday())
+                                else:
+                                    key = dt.replace(hour=0, minute=0, second=0, microsecond=0)
+                                tb = t_map.setdefault(key, {"tokens": 0, "sessions": 0})
+                                tb["tokens"] += tok
+                                tb["sessions"] += 1
+
+                        trend = []
+                        if effective_mode == "hourly":
+                            cur = datetime.fromtimestamp(start_bound).replace(minute=0, second=0, microsecond=0)
+                            end_dt = local_now.replace(minute=0, second=0, microsecond=0)
+                            while cur <= end_dt:
+                                tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
+                                trend.append({"label": cur.strftime("%H:00"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
+                                cur += timedelta(hours=1)
+                        elif effective_mode == "weekly":
+                            s_dt = datetime.fromtimestamp(start_bound).replace(hour=0, minute=0, second=0, microsecond=0)
+                            cur = s_dt - timedelta(days=s_dt.weekday())
+                            end_dt = today_dt - timedelta(days=today_dt.weekday())
+                            while cur <= end_dt:
+                                tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
+                                trend.append({"label": cur.strftime("%m/%d"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
+                                cur += timedelta(days=7)
+                        else:
+                            cur = datetime.fromtimestamp(start_bound).replace(hour=0, minute=0, second=0, microsecond=0)
+                            while cur <= today_dt:
+                                tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
+                                trend.append({"label": cur.strftime("%m/%d"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
+                                cur += timedelta(days=1)
+
+                        peak = max(trend, key=lambda x: x["tokens"], default=None)
+                        top_models = sorted(m_agg.values(), key=lambda x: x["tokens"], reverse=True)[:7]
+                        top_projects = sorted(p_agg.values(), key=lambda x: x["tokens"], reverse=True)[:7]
+                        top_sessions = sorted(s_list, key=lambda x: x["tokens"], reverse=True)[:10]
+                        coverage = round(u_cov / tot_tokens, 3) if tot_tokens > 0 else 0.0
+                        breakdown = (
+                            {"input": u_in, "cached": u_cached, "output": u_out, "reasoning": u_reason,
+                             "cost": round(u_cost, 4) if has_cost else None,
+                             "cost_cny": round(u_cost_cny, 4) if has_cost else None,
+                             "coverage": coverage}
+                            if (u_in > 0 or has_cost) else None
+                        )
+                        return {
+                            "sessions": tot_sessions,
+                            "tokens": tot_tokens,
+                            "start_ts": start_bound,
+                            "end_ts": end_bound,
+                            "trend_kind": effective_mode,
+                            "trend": trend,
+                            "peak": {"label": peak["label"], "tokens": peak["tokens"]} if peak and peak["tokens"] > 0 else None,
+                            "breakdown": breakdown,
+                            "top_models": top_models,
+                            "top_projects": top_projects,
+                            "top_sessions": top_sessions,
+                        }
+
+                    ch = {key: _build_bucket(cutoff, mode) for key, cutoff, mode in windows}
+                    daily_map = {}
+                    for tid, title, model, cwd, tok, upd, rp, _prov in channel_rows:
+                        if upd <= 0:
+                            continue
+                        dstr = datetime.fromtimestamp(upd).strftime("%Y-%m-%d")
+                        db = daily_map.setdefault(dstr, {
+                            "date": dstr, "tokens": 0, "sessions": 0,
+                            "input": 0, "cached": 0, "output": 0, "cost": 0.0, "cost_cny": 0.0, "has_cost": False, "cov": 0,
+                            "models": {}, "projects": {},
+                        })
+                        db["tokens"] += tok
+                        db["sessions"] += 1
+                        mb = db["models"].setdefault(model, {"name": model, "sessions": 0, "tokens": 0, "cost": None, "cost_cny": None})
                         mb["sessions"] += 1
                         mb["tokens"] += tok
                         pb = None
                         if cwd:
-                            pb = p_agg.setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0, "cost": None})
+                            pb = db["projects"].setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0, "cost": None, "cost_cny": None})
                             pb["sessions"] += 1
                             pb["tokens"] += tok
-                        sess_entry = {"id": tid, "title": (title or model)[:64], "model": model, "tokens": tok, "cost": None, "updated_at": upd}
                         if tok > 0:
-                            s_list.append(sess_entry)
-                        if tok > 0:
-                            tu, scost = _row_usage_and_cost(tid, model, tok)
+                            tu, scost, scost_cny = _row_usage_and_cost(tid, model, tok, upd)
                             if tu:
-                                u_in += tu["input"]
-                                u_cached += tu["cached"]
-                                u_out += tu["output"]
-                                u_reason += tu["reasoning"]
-                                u_cov += tok
+                                db["input"] += tu["input"]
+                                db["cached"] += tu["cached"]
+                                db["output"] += tu["output"]
+                                db["cov"] += tok
                             if scost is not None:
-                                u_cost += scost
-                                has_cost = True
-                                sess_entry["cost"] = round(scost, 4)
+                                db["cost"] += scost
+                                db["cost_cny"] += scost_cny or 0.0
+                                db["has_cost"] = True
                                 mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
+                                if scost_cny is not None:
+                                    mb["cost_cny"] = round((mb["cost_cny"] or 0.0) + scost_cny, 4)
                                 if pb is not None:
                                     pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
+                                    if scost_cny is not None:
+                                        pb["cost_cny"] = round((pb["cost_cny"] or 0.0) + scost_cny, 4)
+                    daily_list = []
+                    for dstr in sorted(daily_map):
+                        db = daily_map[dstr]
+                        daily_list.append({
+                            "date": db["date"], "tokens": db["tokens"], "sessions": db["sessions"],
+                            "input": db["input"], "cached": db["cached"], "output": db["output"],
+                            "cost": round(db["cost"], 4) if db["has_cost"] else None,
+                            "cost_cny": round(db["cost_cny"], 4) if db["has_cost"] else None,
+                            "cov": db["cov"],
+                            "models": sorted(db["models"].values(), key=lambda x: x["tokens"], reverse=True)[:5],
+                            "projects": sorted(db["projects"].values(), key=lambda x: x["tokens"], reverse=True)[:5],
+                        })
+                    ch["daily"] = daily_list[-365:]
+                    ch["top_models"] = ch["d30"]["top_models"]
+                    ch["top_projects"] = ch["d30"]["top_projects"]
+                    return ch
 
-                        if upd > 0:
-                            dt = datetime.fromtimestamp(upd)
-                            if effective_mode == "hourly":
-                                key = dt.replace(minute=0, second=0, microsecond=0)
-                            elif effective_mode == "weekly":
-                                key = dt.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=dt.weekday())
-                            else:
-                                key = dt.replace(hour=0, minute=0, second=0, microsecond=0)
-                            tb = t_map.setdefault(key, {"tokens": 0, "sessions": 0})
-                            tb["tokens"] += tok
-                            tb["sessions"] += 1
-
-                    trend = []
-                    if effective_mode == "hourly":
-                        cur = datetime.fromtimestamp(start_bound).replace(minute=0, second=0, microsecond=0)
-                        end_dt = local_now.replace(minute=0, second=0, microsecond=0)
-                        while cur <= end_dt:
-                            tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
-                            trend.append({"label": cur.strftime("%H:00"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
-                            cur += timedelta(hours=1)
-                    elif effective_mode == "weekly":
-                        s_dt = datetime.fromtimestamp(start_bound).replace(hour=0, minute=0, second=0, microsecond=0)
-                        cur = s_dt - timedelta(days=s_dt.weekday())
-                        end_dt = today_dt - timedelta(days=today_dt.weekday())
-                        while cur <= end_dt:
-                            tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
-                            trend.append({"label": cur.strftime("%m/%d"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
-                            cur += timedelta(days=7)
-                    else:
-                        cur = datetime.fromtimestamp(start_bound).replace(hour=0, minute=0, second=0, microsecond=0)
-                        while cur <= today_dt:
-                            tb = t_map.get(cur, {"tokens": 0, "sessions": 0})
-                            trend.append({"label": cur.strftime("%m/%d"), "tokens": tb["tokens"], "sessions": tb["sessions"]})
-                            cur += timedelta(days=1)
-
-                    peak = max(trend, key=lambda x: x["tokens"], default=None)
-                    top_models = sorted(m_agg.values(), key=lambda x: x["tokens"], reverse=True)[:7]
-                    top_projects = sorted(p_agg.values(), key=lambda x: x["tokens"], reverse=True)[:7]
-                    top_sessions = sorted(s_list, key=lambda x: x["tokens"], reverse=True)[:10]
-                    coverage = round(u_cov / tot_tokens, 3) if tot_tokens > 0 else 0.0
-                    breakdown = (
-                        {"input": u_in, "cached": u_cached, "output": u_out, "reasoning": u_reason,
-                         "cost": round(u_cost, 4) if has_cost else None, "coverage": coverage}
-                        if (u_in > 0 or has_cost) else None
-                    )
-                    return {
-                        "sessions": tot_sessions,
-                        "tokens": tot_tokens,
-                        "start_ts": start_bound,
-                        "end_ts": end_bound,
-                        "trend_kind": effective_mode,
-                        "trend": trend,
-                        "peak": {"label": peak["label"], "tokens": peak["tokens"]} if peak and peak["tokens"] > 0 else None,
-                        "breakdown": breakdown,
-                        "top_models": top_models,
-                        "top_projects": top_projects,
-                        "top_sessions": top_sessions,
+                history = _build_channel_history(parsed_rows) or {
+                    "daily": [], "top_models": [], "top_projects": [],
+                    **{key: {"sessions": 0, "tokens": 0, "start_ts": None, "end_ts": int(now_epoch),
+                             "trend_kind": "daily", "trend": [], "peak": None, "breakdown": None,
+                             "top_models": [], "top_projects": [], "top_sessions": []} for key, _, _ in windows},
+                }
+                official_rows = [r for r in parsed_rows if r[7] == "openai"]
+                external_rows = [r for r in parsed_rows if r[7] != "openai"]
+                if external_rows:
+                    history["channels"] = {
+                        "official": _build_channel_history(official_rows),
+                        "external": _build_channel_history(external_rows),
                     }
-
-                history = {key: _build_bucket(cutoff, mode) for key, cutoff, mode in windows}
-                daily_map = {}
-                for tid, title, model, cwd, tok, upd, rp in parsed_rows:
-                    if upd <= 0:
-                        continue
-                    dstr = datetime.fromtimestamp(upd).strftime("%Y-%m-%d")
-                    db = daily_map.setdefault(dstr, {
-                        "date": dstr, "tokens": 0, "sessions": 0,
-                        "input": 0, "cached": 0, "output": 0, "cost": 0.0, "has_cost": False, "cov": 0,
-                        "models": {}, "projects": {},
-                    })
-                    db["tokens"] += tok
-                    db["sessions"] += 1
-                    mb = db["models"].setdefault(model, {"name": model, "sessions": 0, "tokens": 0, "cost": None})
-                    mb["sessions"] += 1
-                    mb["tokens"] += tok
-                    pb = None
-                    if cwd:
-                        pb = db["projects"].setdefault(cwd, {"path": cwd, "name": Path(cwd).name or cwd, "sessions": 0, "tokens": 0, "cost": None})
-                        pb["sessions"] += 1
-                        pb["tokens"] += tok
-                    if tok > 0:
-                        tu, scost = _row_usage_and_cost(tid, model, tok)
-                        if tu:
-                            db["input"] += tu["input"]
-                            db["cached"] += tu["cached"]
-                            db["output"] += tu["output"]
-                            db["cov"] += tok
-                        if scost is not None:
-                            db["cost"] += scost
-                            db["has_cost"] = True
-                            mb["cost"] = round((mb["cost"] or 0.0) + scost, 4)
-                            if pb is not None:
-                                pb["cost"] = round((pb["cost"] or 0.0) + scost, 4)
-                daily_list = []
-                for dstr in sorted(daily_map):
-                    db = daily_map[dstr]
-                    daily_list.append({
-                        "date": db["date"], "tokens": db["tokens"], "sessions": db["sessions"],
-                        "input": db["input"], "cached": db["cached"], "output": db["output"],
-                        "cost": round(db["cost"], 4) if db["has_cost"] else None, "cov": db["cov"],
-                        "models": sorted(db["models"].values(), key=lambda x: x["tokens"], reverse=True)[:5],
-                        "projects": sorted(db["projects"].values(), key=lambda x: x["tokens"], reverse=True)[:5],
-                    })
-                history["daily"] = daily_list[-365:]
-                history["top_models"] = history["d30"]["top_models"]
-                history["top_projects"] = history["d30"]["top_projects"]
             except sqlite3.Error:
                 history = None
             self._history_cache = {"at": now, "data": history}
@@ -592,6 +684,8 @@ class SessionMetrics:
                 state["verified"] = True
             if isinstance(payload.get("cwd"), str) and payload["cwd"]:
                 state["metrics"]["detail"]["meta"]["cwd"] = payload["cwd"]
+            if isinstance(payload.get("model_provider"), str) and payload["model_provider"]:
+                state["metrics"]["detail"]["meta"]["provider"] = payload["model_provider"]
             git = payload.get("git")
             if isinstance(git, dict) and isinstance(git.get("branch"), str) and git["branch"]:
                 state["metrics"]["detail"]["meta"]["git_branch"] = git["branch"]
@@ -655,7 +749,7 @@ class SessionMetrics:
                         history = metrics["speed_history"]
                         history.append(raw_speed)
                         del history[:-_HISTORY_LIMIT]
-                call_cost = _estimate_cost(model_name, usage.get("input"), usage.get("cached"), out_tok, ts=timestamp)
+                call_cost, call_cny = _estimate_costs(model_name, usage.get("input"), usage.get("cached"), out_tok, ts=timestamp)
                 detail["requests"].insert(0, {
                     "seq": detail["request_count"],
                     "ts": timestamp,
@@ -664,13 +758,14 @@ class SessionMetrics:
                     "ttft_ms": call_ttft,
                     "speed": call_speed,
                     "cost": call_cost,
+                    "cost_cny": call_cny,
                     "input": usage.get("input"),
                     "cached": usage.get("cached"),
                     "output": out_tok,
                     "reasoning": usage.get("reasoning"),
                 })
                 del detail["requests"][500:]
-                bucket = detail["models"].setdefault(model_name, {"requests": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0, "cost": None})
+                bucket = detail["models"].setdefault(model_name, {"requests": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0, "cost": None, "cost_cny": None})
                 bucket["requests"] += 1
                 for k in ("input", "cached", "output", "reasoning"):
                     if _number(usage.get(k)):
@@ -678,6 +773,9 @@ class SessionMetrics:
                 if call_cost is not None:
                     bucket["cost"] = round((bucket["cost"] or 0.0) + call_cost, 6)
                     detail["cost"] = round((detail["cost"] or 0.0) + call_cost, 6)
+                if call_cny is not None:
+                    bucket["cost_cny"] = round((bucket["cost_cny"] or 0.0) + call_cny, 6)
+                    detail["cost_cny"] = round((detail["cost_cny"] or 0.0) + call_cny, 6)
             return
         if kind == "response_item":
             if payload.get("type") in ("custom_tool_call", "function_call"):

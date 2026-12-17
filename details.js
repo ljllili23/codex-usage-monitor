@@ -16,6 +16,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       .session-detail h2 { font-size: 14px; font-weight: 650; letter-spacing: -.01em; }
       .session-meta-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
       .session-meta-row[hidden] { display: none; }
+      .session-header-actions { display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+      .session-currency { margin: 0; padding: 2px 7px; height: 22px; border-radius: 999px; border: 1px solid var(--ct-rule);
+        background: var(--ct-fill); color: var(--ct-muted); font: inherit; font-size: 10.5px; font-weight: 620; cursor: pointer; line-height: 1;
+        transition: border-color 120ms ease-out, color 120ms ease-out, background-color 120ms ease-out; }
+      .session-currency:hover { border-color: color-mix(in srgb, var(--ct-context) 35%, var(--ct-rule)); color: var(--ct-context); }
       .session-close, .session-tab { margin: 0; border: 0; cursor: pointer; background: transparent; color: inherit; font: inherit; }
       .session-close { flex-shrink: 0; width: 24px; height: 24px; border-radius: 7px; color: var(--ct-muted); font-size: 17px; line-height: 1;
         transition: background-color 120ms ease-out, color 120ms ease-out; }
@@ -253,7 +258,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
           <h2 id="ct-session-heading">${t('当前聊天', 'Current Chat')}</h2>
           <div class="session-meta-row" data-meta-row hidden></div>
         </div>
-        <button class="session-close" type="button" aria-label="${t('关闭详情', 'Close details')}">×</button>
+        <div class="session-header-actions">
+          <button class="session-currency" type="button" data-currency-toggle aria-label="${t('切换计价币种', 'Toggle currency')}">$ USD</button>
+          <button class="session-close" type="button" aria-label="${t('关闭详情', 'Close details')}">×</button>
+        </div>
       </header>
       <div class="session-tabs" role="tablist" aria-label="${t('会话详情', 'Session details')}">
         <span class="session-tab-glider" aria-hidden="true"></span>
@@ -301,6 +309,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
           <div class="hero-head">
             <span class="hero-span" data-usage-span>—</span>
             <div class="pill-switch" role="group" aria-label="${t('统计范围', 'Usage scope')}" data-usage-ranges></div>
+          </div>
+          <div class="hero-head" data-u-channel-row hidden style="margin-top:6px">
+            <span class="session-note">${t('统计渠道', 'Channel')}</span>
+            <div class="pill-switch subtle" role="group" aria-label="${t('统计渠道', 'Billing channel')}" data-usage-channels></div>
           </div>
           <div class="date-range-bar" data-date-bar hidden>
             <input class="date-input" type="date" data-date-from aria-label="${t('开始日期', 'Start date')}">
@@ -473,6 +485,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   let callsSort = 'latest';
   let aLineMetric = typeof savedUi.aLineMetric === 'string' ? savedUi.aLineMetric : 'total';
   let aFitMetric = typeof savedUi.aFitMetric === 'string' ? savedUi.aFitMetric : 'tps';
+  let currencyPref = savedUi.currencyPref === 'usd' || savedUi.currencyPref === 'cny' ? savedUi.currencyPref : 'auto';
+  let usageChannel = 'auto';
   let zoomRanges = { usage: null, line: null, fit: null };
   let lastThread = null;
   let invoker = trigger;
@@ -608,11 +622,51 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     return number(value);
   }
 
-  function usd(value) {
+  function isExternalSession(detail = readings.detail ?? {}) {
+    const prov = String(detail.meta?.provider || '').trim().toLowerCase();
+    if (prov && prov !== 'openai') return true;
+    const mod = String(detail.meta?.model || '').trim().toLowerCase();
+    if (/^deepseek-/.test(mod)) return true;
+    const keys = Object.keys(detail.models ?? {});
+    return keys.length > 0 && keys.every(k => /^deepseek-/.test(String(k).toLowerCase()));
+  }
+
+  function resolveChannel(detail = readings.detail ?? {}) {
+    const channels = detail.history?.channels;
+    if (!channels) return 'all';
+    if (usageChannel === 'official' || usageChannel === 'external' || usageChannel === 'all') return usageChannel;
+    return isExternalSession(detail) && channels.external ? 'external' : (channels.official ? 'official' : 'all');
+  }
+
+  function resolveCurrency(detail = readings.detail ?? {}) {
+    if (currencyPref === 'cny' || currencyPref === 'usd') return currencyPref;
+    if (activeTab === 1 && usageScope !== 'session' && detail.history?.channels) {
+      return resolveChannel(detail) === 'external' ? 'cny' : 'usd';
+    }
+    const prov = String(detail.meta?.provider || '').trim().toLowerCase();
+    if (prov === 'deepseek') return 'cny';
+    const mod = String(detail.meta?.model || '').trim().toLowerCase();
+    if (/^deepseek-/.test(mod)) return 'cny';
+    const keys = Object.keys(detail.models ?? {});
+    if (keys.length > 0 && keys.every(k => /^deepseek-/.test(String(k).toLowerCase()))) return 'cny';
+    return 'usd';
+  }
+
+  function pickCost(obj, detail = readings.detail ?? {}) {
+    if (!obj) return null;
+    if (resolveCurrency(detail) === 'cny') {
+      if (Number.isFinite(obj.cost_cny)) return obj.cost_cny;
+      return Number.isFinite(obj.cost) ? obj.cost * 6.7118 : null;
+    }
+    return Number.isFinite(obj.cost) ? obj.cost : null;
+  }
+
+  function usd(value, detail = readings.detail ?? {}) {
+    const sym = resolveCurrency(detail) === 'cny' ? '¥' : '$';
     if (!Number.isFinite(value)) return '—';
-    if (value === 0) return '$0.00';
-    if (value < 1) return `$${value.toFixed(3)}`;
-    return `$${value.toFixed(2)}`;
+    if (value === 0) return `${sym}0.00`;
+    if (value < 1) return `${sym}${value.toFixed(3)}`;
+    return `${sym}${value.toFixed(2)}`;
   }
 
   function duration(value) {
@@ -816,17 +870,18 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const [aDt, bDt] = startDt <= endDt ? [startDt, endDt] : [endDt, startDt];
     const [aStr, bStr] = startDt <= endDt ? [fromStr, toStr] : [toStr, fromStr];
     const byDate = new Map((Array.isArray(dailyList) ? dailyList : []).map(d => [d.date, d]));
-    let tokens = 0, sessions = 0, input = 0, cached = 0, output = 0, cost = 0, cov = 0, hasCost = false;
+    let tokens = 0, sessions = 0, input = 0, cached = 0, output = 0, cost = 0, costCny = 0, cov = 0, hasCost = false, hasCny = false;
     const modelsMap = new Map();
     const projectsMap = new Map();
     const mergeEntries = (dest, list, keyFn) => {
       for (const item of list ?? []) {
         const key = keyFn(item);
         if (!key) continue;
-        const prev = dest.get(key) ?? { ...item, sessions: 0, tokens: 0, cost: null };
+        const prev = dest.get(key) ?? { ...item, sessions: 0, tokens: 0, cost: null, cost_cny: null };
         prev.sessions += item.sessions ?? 0;
         prev.tokens += item.tokens ?? 0;
         if (Number.isFinite(item.cost)) prev.cost = +((prev.cost ?? 0) + item.cost).toFixed(4);
+        if (Number.isFinite(item.cost_cny)) prev.cost_cny = +((prev.cost_cny ?? 0) + item.cost_cny).toFixed(4);
         dest.set(key, prev);
       }
     };
@@ -839,6 +894,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       output += rec.output ?? 0;
       cov += rec.cov ?? 0;
       if (Number.isFinite(rec.cost)) { cost += rec.cost; hasCost = true; }
+      if (Number.isFinite(rec.cost_cny)) { costCny += rec.cost_cny; hasCny = true; }
       mergeEntries(modelsMap, rec.models, m => m.name);
       mergeEntries(projectsMap, rec.projects, p => p.path || p.name);
     };
@@ -862,7 +918,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       sessions, tokens,
       start_ts: Math.floor(aDt.getTime() / 1000),
       end_ts: Math.floor(bDt.getTime() / 1000) + 86399,
-      breakdown: (cov > 0 || hasCost) ? { input, cached, output, cost: hasCost ? +cost.toFixed(4) : null, coverage: tokens > 0 ? Math.min(1, cov / tokens) : 0 } : null,
+      breakdown: (cov > 0 || hasCost) ? { input, cached, output, cost: hasCost ? +cost.toFixed(4) : null, cost_cny: hasCny ? +costCny.toFixed(4) : null, coverage: tokens > 0 ? Math.min(1, cov / tokens) : 0 } : null,
       trend_kind: 'daily', trend, peak,
       top_models: [...modelsMap.values()].sort((x, y) => y.tokens - x.tokens).slice(0, 6),
       top_projects: [...projectsMap.values()].sort((x, y) => y.tokens - x.tokens).slice(0, 6),
@@ -1442,14 +1498,14 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   function paintBarRows(items, totalTokens, showSessions = false) {
     const sorted = [...(items ?? [])].sort((a, b) => (
       historySort === 'cost'
-        ? (b.cost ?? 0) - (a.cost ?? 0)
+        ? (pickCost(b) ?? 0) - (pickCost(a) ?? 0)
         : historySort === 'sessions'
           ? (b.sessions ?? 0) - (a.sessions ?? 0)
           : (b.tokens ?? 0) - (a.tokens ?? 0)
     ));
     const denom = Math.max(1, sorted.reduce((acc, x) => acc + (x.tokens ?? 0), 0), totalTokens ?? 0);
     const maxVal = Math.max(1, ...sorted.map(x => (
-      historySort === 'cost' ? (x.cost ?? 0) : historySort === 'sessions' ? (x.sessions ?? 0) : (x.tokens ?? 0)
+      historySort === 'cost' ? (pickCost(x) ?? 0) : historySort === 'sessions' ? (x.sessions ?? 0) : (x.tokens ?? 0)
     )));
     query('[data-u-bars]').replaceChildren(...sorted.map(item => {
       const row = document.createElement('div');
@@ -1465,7 +1521,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       const pctEl = document.createElement('span');
       pctEl.className = 'seg-pct';
       pctEl.textContent = `${pct}%`;
-      const costStr = Number.isFinite(item.cost) ? ` · ${usd(item.cost)}` : '';
+      const itemCost = pickCost(item);
+      const costStr = Number.isFinite(itemCost) ? ` · ${usd(itemCost)}` : '';
       const metaText = showSessions
         ? `${compact(item.tokens)}${costStr}${item.model ? ` · ${item.model}` : ''}`
         : `${compact(item.tokens)}${costStr} · ${t(`${number(item.sessions)} 次`, `${number(item.sessions)}s`)}`;
@@ -1475,7 +1532,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       track.className = 'session-bar-track';
       track.setAttribute('aria-hidden', 'true');
       const fill = document.createElement('i');
-      const curVal = historySort === 'cost' ? (item.cost ?? 0) : historySort === 'sessions' ? (item.sessions ?? 0) : (item.tokens ?? 0);
+      const curVal = historySort === 'cost' ? (itemCost ?? 0) : historySort === 'sessions' ? (item.sessions ?? 0) : (item.tokens ?? 0);
       fill.style.width = `${Math.min(100, Math.round((100 * curVal) / maxVal))}%`;
       track.append(fill);
       row.append(head, track);
@@ -1544,19 +1601,22 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const barsPane = query('[data-u-bars]');
 
     const dateBar = query('[data-date-bar]');
+    const chRow = query('[data-u-channel-row]');
     if (usageScope === 'session') {
       dateBar.hidden = true;
+      chRow.hidden = true;
       const totals = detail.totals;
       const hasTotals = Boolean(totals && Number.isFinite(totals.input));
       const hasHero = hasTotals || Boolean(history);
       query('[data-usage-hero]').hidden = !hasHero;
       text('[data-usage-span]', t('当前聊天', 'Current Chat'));
+      const sessCost = pickCost(detail, detail);
       if (hasTotals) {
         text('[data-u-total]', compact((totals.input ?? 0) + (totals.output ?? 0)));
         text('[data-u-count]', detail.request_count ? t(`${number(detail.request_count)} 次请求`, `${number(detail.request_count)} calls`) : '');
-        if (Number.isFinite(detail.cost)) {
+        if (Number.isFinite(sessCost)) {
           text('[data-u-mid-lbl]', t('估算费用', 'Est. Cost'));
-          text('[data-u-mid]', usd(detail.cost));
+          text('[data-u-mid]', usd(sessCost, detail));
           text('[data-u-mid-sub]', Number.isFinite(totals.reasoning) && totals.reasoning > 0 ? t(`推理 ${compact(totals.reasoning)}`, `${compact(totals.reasoning)} reason`) : '');
         } else {
           text('[data-u-mid-lbl]', t('推理 Token', 'Reasoning'));
@@ -1628,7 +1688,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         const hit = s.input > 0 && s.cached > 0 ? Math.round((100 * s.cached) / s.input) : null;
         const inCell = hit !== null ? cellWithSub(compact(s.input), t(`缓存 ${hit}%`, `${hit}% cached`)) : compact(s.input);
         const outCell = s.reasoning > 0 ? cellWithSub(compact(s.output), t(`推理 ${compact(s.reasoning)}`, `${compact(s.reasoning)} reason`)) : compact(s.output);
-        return [name, number(s.requests), inCell, outCell, usd(s.cost)];
+        return [name, number(s.requests), inCell, outCell, usd(pickCost(s, detail), detail)];
       }), t('暂无模型记录', 'No model usage recorded'), 5);
 
       const statusLabels = { completed: t('已完成', 'Done'), closed: t('已关闭', 'Closed'), running: t('运行中', 'Running'), open: t('运行中', 'Open'), errored: t('失败', 'Failed') };
@@ -1645,9 +1705,28 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     // Cross-session range view (Today / 24h / 7d / 14d / 30d / All / Custom)
     query('[data-usage-hero]').hidden = false;
     dateBar.hidden = usageScope !== 'custom';
+    const channels = history.channels;
+    const activeCh = resolveChannel(detail);
+    const showChannels = Boolean(channels && channels.external && channels.external.all?.sessions > 0);
+    chRow.hidden = !showChannels;
+    if (showChannels) {
+      const chOpts = [
+        ['official', t('官方', 'Official')],
+        ['external', t('第三方', '3rd-Party')],
+        ['all', t('全部', 'All')],
+      ];
+      renderPillSwitch(query('[data-usage-channels]'), chOpts, activeCh, next => {
+        usageChannel = next;
+        zoomRanges.usage = null;
+        render();
+      });
+    }
+    const scopedHistory = showChannels
+      ? (activeCh === 'official' ? (channels.official ?? history) : activeCh === 'external' ? (channels.external ?? history) : history)
+      : history;
     let active;
     if (usageScope === 'custom') {
-      const daily = Array.isArray(history.daily) ? history.daily : [];
+      const daily = Array.isArray(scopedHistory.daily) ? scopedHistory.daily : [];
       const fromInput = query('[data-date-from]');
       const toInput = query('[data-date-to]');
       const nowDt = new Date();
@@ -1658,15 +1737,16 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       if (toInput.value !== customTo) toInput.value = customTo;
       active = buildCustomBucket(daily, customFrom, customTo);
     } else {
-      active = history[usageScope] ?? history.d30 ?? history.all ?? { sessions: 0, tokens: 0 };
+      active = scopedHistory[usageScope] ?? scopedHistory.d30 ?? scopedHistory.all ?? { sessions: 0, tokens: 0 };
     }
     const rangeLabel = (ranges.find(([k]) => k === usageScope) ?? ranges[1])[1];
     text('[data-usage-span]', formatSpan(active.start_ts, active.end_ts));
     text('[data-u-total]', compact(active.tokens));
     text('[data-u-count]', t(`${number(active.sessions)} 会话`, `${number(active.sessions)} sessions`));
-    if (Number.isFinite(active.breakdown?.cost)) {
+    const activeCost = pickCost(active.breakdown, detail);
+    if (Number.isFinite(activeCost)) {
       text('[data-u-mid-lbl]', t('估算费用', 'Est. Cost'));
-      text('[data-u-mid]', usd(active.breakdown.cost));
+      text('[data-u-mid]', usd(activeCost, detail));
       const avgStr = active.sessions > 0 ? t(`均值 ${compact(Math.round((active.tokens ?? 0) / active.sessions))}`, `Avg ${compact(Math.round((active.tokens ?? 0) / active.sessions))}`) : '';
       const cov = active.breakdown?.coverage;
       text('[data-u-mid-sub]', Number.isFinite(cov) && cov < 0.75 ? (avgStr ? `${avgStr} · ${t('含估算', '~est.')}` : t('含估算', '~est.')) : avgStr);
@@ -1693,8 +1773,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     subPane.hidden = true;
     toolPane.hidden = true;
 
-    const models = active.top_models ?? (usageScope === 'd30' ? history.top_models : []) ?? [];
-    const projects = active.top_projects ?? (usageScope === 'd30' ? history.top_projects : []) ?? [];
+    const models = active.top_models ?? (usageScope === 'd30' ? scopedHistory.top_models : []) ?? [];
+    const projects = active.top_projects ?? (usageScope === 'd30' ? scopedHistory.top_projects : []) ?? [];
     const sessionsList = active.top_sessions ?? [];
     const dims = [
       ['models', t(`模型 (${models.length})`, `Models (${models.length})`), models, false],
@@ -1709,7 +1789,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         saveUiState({ historyDim });
         paintUsage(readings.detail ?? {}, true);
       });
-      const hasCostSort = (dims.find(([k]) => k === historyDim)?.[2] ?? []).some(x => Number.isFinite(x.cost));
+      const hasCostSort = (dims.find(([k]) => k === historyDim)?.[2] ?? []).some(x => Number.isFinite(pickCost(x, detail)));
       const sortOpts = historyDim === 'sessions'
         ? []
         : hasCostSort
@@ -1771,7 +1851,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     const linePts = chrono.map((r, i) => {
       const outTok = r.output ?? 0;
       const newIn = Number.isFinite(r.cached) ? Math.max(0, (r.input ?? 0) - r.cached) : (r.input ?? 0);
-      if (Number.isFinite(r.cost)) cumCost += r.cost;
+      const rCost = pickCost(r, detail);
+      if (Number.isFinite(rCost)) cumCost += rCost;
       const hitPct = r.input > 0 && Number.isFinite(r.cached) ? (100 * r.cached) / r.input : null;
       return {
         x: i + 1,
@@ -1784,8 +1865,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         tps: Number.isFinite(r.speed) ? r.speed : null,
         ttft: Number.isFinite(r.ttft_ms) ? r.ttft_ms : null,
         span: Number.isFinite(r.duration_ms) ? r.duration_ms : null,
-        cost: Number.isFinite(r.cost) ? r.cost : null,
-        callCost: Number.isFinite(r.cost) ? r.cost : null,
+        cost: Number.isFinite(rCost) ? rCost : null,
+        callCost: Number.isFinite(rCost) ? rCost : null,
         cache: hitPct,
       };
     });
@@ -1940,7 +2021,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       (a, b) => ((b[1].input ?? 0) + (b[1].output ?? 0)) - ((a[1].input ?? 0) + (a[1].output ?? 0)),
     );
     const totalModTok = Math.max(1, modelEntries.reduce((acc, [, s]) => acc + (s.input ?? 0) + (s.output ?? 0), 0));
-    const totalModCost = modelEntries.reduce((acc, [, s]) => acc + (Number.isFinite(s.cost) ? s.cost : 0), 0);
+    const totalModCost = modelEntries.reduce((acc, [, s]) => {
+      const mc = pickCost(s, detail);
+      return acc + (Number.isFinite(mc) ? mc : 0);
+    }, 0);
     const totalModCalls = modelEntries.reduce((acc, [, s]) => acc + (s.requests ?? 0), 0);
     query('[data-a-models-card]').hidden = modelEntries.length === 0;
     if (modelEntries.length > 0) {
@@ -1970,9 +2054,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         const tokB = document.createElement('span');
         tokB.textContent = compact(modIn + modOut);
         right.append(pctB, tokB);
-        if (Number.isFinite(s.cost)) {
+        const modCost = pickCost(s, detail);
+        if (Number.isFinite(modCost)) {
           const costB = document.createElement('strong');
-          costB.textContent = usd(s.cost);
+          costB.textContent = usd(modCost, detail);
           right.append(costB);
         }
         top.append(nm, right);
@@ -2024,8 +2109,9 @@ function createSessionDetails(shadow, trigger, isZh = false) {
         const lSpan = document.createElement('span');
         lSpan.textContent = leftParts.join(' · ') || '—';
         const rSpan = document.createElement('span');
-        rSpan.textContent = Number.isFinite(s.cost) && (modIn + modOut) > 0
-          ? t(`均价 ${usd(s.cost / ((modIn + modOut) / 1e6))}/1M`, `${usd(s.cost / ((modIn + modOut) / 1e6))}/1M`)
+        const modUnitCost = pickCost(s, detail);
+        rSpan.textContent = Number.isFinite(modUnitCost) && (modIn + modOut) > 0
+          ? t(`均价 ${usd(modUnitCost / ((modIn + modOut) / 1e6), detail)}/1M`, `${usd(modUnitCost / ((modIn + modOut) / 1e6), detail)}/1M`)
           : '';
         foot.append(lSpan, rSpan);
 
@@ -2073,6 +2159,12 @@ function createSessionDetails(shadow, trigger, isZh = false) {
   function render() {
     const detail = readings.detail ?? {};
     paintMeta(detail.meta);
+    const curBtn = query('[data-currency-toggle]');
+    if (curBtn) {
+      const curMode = resolveCurrency(detail);
+      curBtn.textContent = curMode === 'cny' ? '¥ RMB' : '$ USD';
+      curBtn.setAttribute('aria-pressed', String(curMode === 'cny'));
+    }
     const totalTabCount = detail.request_count || detail.step_count || 0;
     text('[data-tab-steps-count]', totalTabCount ? `(${number(totalTabCount)})` : '');
     if (activeTab === 0) {
@@ -2081,7 +2173,8 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       text('[data-stat="ttft"]', Number.isFinite(readings.ttft_ms) ? `${(readings.ttft_ms / 1000).toFixed(1)} s` : '—');
       text('[data-stat="average"]', speed(detail.avg_speed));
       const hasTotals = Boolean(detail.totals || detail.latest);
-      text('[data-stat="cost"]', Number.isFinite(detail.cost) ? usd(detail.cost) : (hasTotals ? '$0.00' : '—'));
+      const ovCost = pickCost(detail, detail);
+      text('[data-stat="cost"]', Number.isFinite(ovCost) ? usd(ovCost, detail) : (hasTotals ? usd(0, detail) : '—'));
       text('[data-stat="requests"]', detail.request_count ? number(detail.request_count) : (hasTotals ? '0' : '—'));
       const hitSrc = (detail.totals?.input ?? 0) > 0 ? detail.totals : ((detail.context?.input ?? 0) > 0 ? detail.context : null);
       text('[data-stat="cache-hit"]', hitSrc && Number.isFinite(hitSrc.cached) ? `${Math.round((100 * hitSrc.cached) / hitSrc.input)}%` : '—');
@@ -2131,7 +2224,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       }
 
       const sortedReqs = callsSort === 'cost'
-        ? [...reqs].sort((a, b) => (b.cost ?? -1) - (a.cost ?? -1))
+        ? [...reqs].sort((a, b) => (pickCost(b, detail) ?? -1) - (pickCost(a, detail) ?? -1))
         : callsSort === 'slow'
           ? [...reqs].sort((a, b) => {
             const diff = (a.speed ?? Infinity) - (b.speed ?? Infinity);
@@ -2184,7 +2277,7 @@ function createSessionDetails(shadow, trigger, isZh = false) {
 
           const cCost = document.createElement('td');
           cCost.className = 'col-cost';
-          cCost.textContent = usd(req.cost);
+          cCost.textContent = usd(pickCost(req, detail), detail);
 
           tr.append(cSeq, cModel, cSpd, cSpan, cTok, cCache, cCost);
           return tr;
@@ -2251,6 +2344,11 @@ function createSessionDetails(shadow, trigger, isZh = false) {
       select(next, true);
     });
   });
+  query('[data-currency-toggle]').addEventListener('click', () => {
+    currencyPref = resolveCurrency(readings.detail ?? {}) === 'cny' ? 'usd' : 'cny';
+    saveUiState({ currencyPref });
+    render();
+  });
   query('.session-close').addEventListener('click', () => close(true));
   query('[data-date-from]').addEventListener('change', event => {
     customFrom = event.target.value;
@@ -2267,7 +2365,10 @@ function createSessionDetails(shadow, trigger, isZh = false) {
     open, close, isOpen, position,
     update(data, thread) {
       readings = data;
-      if (thread !== lastThread) zoomRanges = { usage: null, line: null, fit: null };
+      if (thread !== lastThread) {
+        zoomRanges = { usage: null, line: null, fit: null };
+        usageChannel = 'auto';
+      }
       if (!isOpen()) { lastThread = thread; return; }
       if (thread !== lastThread) panel.querySelectorAll('.session-step-scroll').forEach(el => { el.scrollTop = 0; });
       lastThread = thread;
